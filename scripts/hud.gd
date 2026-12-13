@@ -1,0 +1,256 @@
+extends CanvasLayer
+## The player's visor. Everything it shows is drawn straight on the screen by
+## a canvas (hud_canvas.gd), sharp to the pixel. The visor has a little
+## inertia when you turn or jump (it moves by whole pixels), and it breaks up
+## for an instant when you are hit. The crosshair, the sniper scope and the
+## damage vignette don't move.
+
+const CrosshairScript := preload("res://scripts/crosshair.gd")
+const ScopeScript := preload("res://scripts/scope.gd")
+const CanvasScript := preload("res://scripts/hud_canvas.gd")
+
+## For set_spectating(): dead, with no living ally to watch.
+const NOBODY := "-"
+## Colour of an announcement: neutral, a team's colour (0 blue, 1 red) or a warning.
+const TONE_NEUTRAL := -1
+const TONE_BLUE := 0
+const TONE_RED := 1
+const TONE_WARNING := 2
+## How far the visor lags behind a turn of the head, in pixels of the 900-high layout.
+const SWAY_PER_TURN := 5.0
+const SWAY_PER_FALL := 1.2
+const SWAY_MAX := 20.0
+
+
+## Red closing in from the edges of the screen: a flash when hit, a slow
+## pulse while health is low.
+class Vignette extends Control:
+	var hit := 0.0
+	var low := false
+	var _t := 0.0
+
+	func _ready() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(delta: float) -> void:
+		_t += delta
+		hit = move_toward(hit, 0.0, delta / 0.45)
+		queue_redraw()
+
+	func _draw() -> void:
+		var strength := hit * 0.5
+		if low:
+			strength = maxf(strength, 0.13 + 0.06 * sin(_t * 5.0))
+		if strength <= 0.01:
+			return
+		var depth := size.y * 0.18
+		var outer := Color(0.85, 0.05, 0.03, strength)
+		var inner := Color(0.85, 0.05, 0.03, 0.0)
+		var s := size
+		var corners := [Vector2.ZERO, Vector2(s.x, 0), s, Vector2(0, s.y)]
+		var inset := [Vector2(depth, depth), Vector2(s.x - depth, depth), s - Vector2(depth, depth), Vector2(depth, s.y - depth)]
+		for i in 4:
+			var j := (i + 1) % 4
+			draw_polygon(PackedVector2Array([corners[i], corners[j], inset[j], inset[i]]),
+				PackedColorArray([outer, outer, inner, inner]))
+
+
+var _canvas: Control
+var _watching := ""
+var _respawn_in := 0
+var _crosshair: Control
+var _scope: Control
+var _vignette: Vignette
+var _player: Node3D
+var _last_yaw := 0.0
+var _last_pitch := 0.0
+var _sway := Vector2.ZERO
+var _glitch := 0.0
+var _message_id := 0
+
+
+func _ready() -> void:
+	_vignette = Vignette.new()
+	add_child(_vignette)
+	_scope = ScopeScript.new()
+	add_child(_scope)
+	_crosshair = CrosshairScript.new()
+	add_child(_crosshair)
+	_canvas = CanvasScript.new()
+	add_child(_canvas)
+
+
+func _process(delta: float) -> void:
+	_glitch = move_toward(_glitch, 0.0, delta / 0.25)
+	_canvas.glitch = _glitch
+	var target := Vector2.ZERO
+	if is_instance_valid(_player) and delta > 0.0:
+		# The visor trails the head: it slides against a turn, and against a jump or a fall.
+		var yaw := _player.rotation.y
+		var pitch: float = _player.camera.rotation.x
+		target = Vector2(angle_difference(_last_yaw, yaw), pitch - _last_pitch) / delta * SWAY_PER_TURN
+		target.y += clampf(_player.velocity.y, -8.0, 8.0) * SWAY_PER_FALL
+		target = target.limit_length(SWAY_MAX)
+		_last_yaw = yaw
+		_last_pitch = pitch
+	_sway = _sway.lerp(target, 1.0 - exp(-delta * 10.0))
+	# Whole screen pixels only: a visor between two pixels would look blurred.
+	var layout := get_viewport().get_visible_rect().size
+	var pixel := maxf(get_tree().root.size.y / maxf(layout.y, 1.0), 0.01)
+	_canvas.pixel = pixel
+	_canvas.position = (_sway * pixel).round() / pixel
+
+
+## Whose head the visor is on (for its inertia).
+func track(player: Node3D) -> void:
+	_player = player
+	_last_yaw = player.rotation.y
+	_last_pitch = player.camera.rotation.x
+
+
+## Adds a control (the minimap) to the visor, so it moves with the rest.
+func attach(control: Control) -> void:
+	_canvas.add_child(control)
+
+
+## The sniper has no crosshair: without the scope you aim blind, through the
+## scope its reticle does the job.
+func set_weapon(kind: String) -> void:
+	_crosshair.show_cross = kind != "sniper" and kind != "bomb"
+	_canvas.weapon = kind
+
+
+func set_slots(slots: Array[String]) -> void:
+	_canvas.slots = slots
+
+
+## Dead: hides the crosshair, ammo and weapons, shows whom you are watching.
+## An empty name goes back to the normal view.
+func set_spectating(target_name: String) -> void:
+	_crosshair.visible = target_name == ""
+	_watching = target_name
+	_update_strip()
+
+
+## Dead and waiting: seconds left before coming back (0: not waiting).
+func set_respawn_in(seconds: int) -> void:
+	if seconds == _respawn_in:
+		return
+	_respawn_in = seconds
+	_update_strip()
+
+
+func _update_strip() -> void:
+	if _watching == "":
+		_canvas.spectating = ""
+		return
+	var text := "Aucun allié en vie" if _watching == NOBODY else "Tu regardes %s. Clic : allié suivant" % _watching
+	if _respawn_in > 0:
+		text = "Réapparition dans %d s. %s" % [_respawn_in, text]
+	_canvas.spectating = text
+
+
+## Sniper scope view on or off.
+func set_scoped(scoped: bool) -> void:
+	_scope.visible = scoped
+
+
+## Magazine and reserve of the weapon in hand (current < 0: no ammo, the knife).
+func set_ammo(current: int, reserve: int, reloading: bool) -> void:
+	_canvas.set_ammo(current, reserve, reloading)
+
+
+func set_round(number: int) -> void:
+	_canvas.round_number = number
+
+
+func set_round_score(blue: int, red: int) -> void:
+	_canvas.score = [blue, red]
+
+
+## alert: the clock blinks red whatever the time left (the bomb's fuse).
+func set_clock(seconds: float, alert := false) -> void:
+	_canvas.clock_seconds = seconds
+	_canvas.clock_alert = alert
+
+
+## Eliminations made by each team in this round (they decide it when time runs out).
+func set_round_kills(blue: int, red: int) -> void:
+	_canvas.round_kills = [blue, red]
+	_canvas.side_label = "élim."
+
+
+## Bomb mode: how many are still alive on each side (nobody comes back during a round).
+func set_alive(blue: int, red: int) -> void:
+	_canvas.round_kills = [blue, red]
+	_canvas.side_label = "en vie"
+
+
+## Bomb mode: one line under the score instead of the flags. alert: 0 quiet,
+## 1 needs attention (amber), 2 danger (planted, blinks red). progress: the
+## bar under it (0 to 1).
+func set_bomb_status(text: String, alert := 0, progress := 0.0) -> void:
+	_canvas.bomb = {"text": text, "alert": alert, "progress": progress}
+
+
+## Where the flag of `team` is: state 0 on its base, 1 carried, 2 on the
+## ground (progress: share of the time left before it goes home by itself).
+func set_flag_status(team: int, state: int, status: String, progress := 0.0) -> void:
+	_canvas.flags[team] = {"state": state, "text": status, "progress": progress}
+
+
+## What to do with the flag or the bomb, at the bottom of the screen ("" hides
+## it). progress >= 0: a bar fills under the text (planting, defusing).
+func set_carrying(text: String, icon := "flag", progress := -1.0) -> void:
+	_canvas.carrying = text
+	_canvas.carrying_icon = icon
+	_canvas.carrying_progress = progress
+
+
+## Adds "killer → victim" to the feed (top right), for 6 seconds.
+func add_kill(killer: String, killer_team: int, victim: String, victim_team: int, headshot: bool,
+		teamkill := false, mine := false) -> void:
+	_canvas.add_kill(killer, killer_team, victim, victim_team, headshot, teamkill, mine)
+
+
+## Adds a flag or bomb event to the feed, in the colour of the team that did it.
+func add_event(text: String, team: int, mine := false, icon := "flag") -> void:
+	_canvas.add_event(text, team, mine, icon)
+
+
+func set_health(current: int, maximum: int) -> void:
+	_canvas.set_health(current, maximum)
+	_vignette.low = current > 0 and current <= maximum * 0.3
+
+
+func set_kills(kills: int) -> void:
+	_canvas.kills = kills
+
+
+func show_hit(headshot: bool, _killed: bool) -> void:
+	_crosshair.show_hit(headshot)
+
+
+## You were hit: red closes in from the edges and the visor breaks up for an instant.
+func flash_damage() -> void:
+	_vignette.hit = 1.0
+	_glitch = 1.0
+
+
+## Big announcement that stays until the next one: a title, a line of detail.
+func show_message(title: String, detail := "", tone := TONE_NEUTRAL) -> void:
+	_message_id += 1
+	_canvas.show_message(title, detail, tone, 0.0)
+
+
+## Big announcement for a few seconds.
+func flash_message(title: String, detail := "", duration := 2.0, tone := TONE_NEUTRAL) -> void:
+	_message_id += 1
+	_canvas.show_message(title, detail, tone, duration)
+
+
+## Start of a round: its number, what to do, and the seconds left before it goes live.
+func show_countdown(round_number: int, seconds_left: int, detail := "") -> void:
+	_message_id += 1
+	_canvas.show_message("Manche %d" % round_number, detail, TONE_NEUTRAL, 0.0, seconds_left)
