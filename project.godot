@@ -16,6 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="FpsGame"
 config/description="First-person shooter prototype"
+config/version="0.1.0"
 run/main_scene="res://main.tscn"
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0, 0, 0, 1)
@@ -36,6 +37,7 @@ window/stretch/aspect="expand"
 
 [rendering]
 
+textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/screen_space_aa=1
 global_illumination/gi/use_half_resolution=true
 lights_and_shadows/directional_shadow/size=4096

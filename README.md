@@ -9,6 +9,19 @@ leurs crédits et licences sont dans le `CREDITS.md` de chaque dossier.
 2. Ouvrir Godot → **Importer** → sélectionner `project.godot`.
 3. **F5** pour jouer.
 
+## Exporter (Windows, macOS, Linux)
+1. Une seule fois : dans Godot, **Éditeur → Gérer les modèles d'export** → télécharger ceux de la version utilisée.
+2. `tools/export.sh` construit les trois archives dans `export/` (dossier ignoré par git).
+   Le numéro de version vient de `config/version` dans `project.godot`, les réglages de `export_presets.cfg`.
+
+| Système | À envoyer | Premier lancement |
+|---|---|---|
+| Windows (x86_64) | `FpsGame-…-windows.zip` | SmartScreen : « Informations complémentaires » → « Exécuter quand même » |
+| macOS (Intel et Apple Silicon) | `FpsGame-…-macos.zip` | Bloqué au premier essai : Réglages Système → Confidentialité et sécurité → « Ouvrir quand même » |
+| Linux (x86_64) | `FpsGame-…-linux.tar.gz` | Extraire, puis `./FpsGame.x86_64` |
+
+Ces avertissements viennent de ce que le jeu n'est pas signé par un éditeur reconnu (macOS : signature locale, sans notarisation).
+
 ## Commandes
 | Action | Clavier / souris | Manette |
 |---|---|---|
