@@ -27,7 +27,12 @@ const EYE_HEIGHT := 1.6
 ## was just seen, behind cover), flight time and arc picked to clear walls.
 const GRENADE_RANGE := Vector2(9.0, 30.0)
 const THROW_TIME := 0.45
+## Team of the player at this screen: its soldiers show their names.
+static var viewer_team := 0
 var team := 1
+## Place in the match (see main.gd), and not a player.
+var slot := -1
+var human := false
 var display_name := "Soldat"
 var weapon := "smg"
 var color := Color(0.85, 0.15, 0.15)
@@ -127,20 +132,8 @@ func _ready() -> void:
 	_gun = gun
 	_muzzle = gun.get_node("Muzzle")
 
-	if team == 0:
-		# Name tag over allies, so you can tell them apart (seen through walls).
-		var tag := Label3D.new()
-		tag.text = display_name
-		tag.font = HudCanvas._font("BarlowCondensed-SemiBold.ttf")
-		tag.position.y = 2.15
-		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.no_depth_test = true
-		tag.fixed_size = true
-		tag.pixel_size = 0.0006
-		tag.font_size = 32
-		tag.outline_size = 8
-		tag.modulate = Color(0.36, 0.6, 1.0)
-		add_child(tag)
+	if team == viewer_team:
+		add_child(name_tag(display_name, team))
 
 	_agent = NavigationAgent3D.new()
 	_agent.radius = 0.4
@@ -150,6 +143,22 @@ func _ready() -> void:
 	add_child(_agent)
 	_goal = global_position
 	_strafe = [-1.0, 1.0].pick_random()
+
+
+## Name tag over allies, so you can tell them apart (seen through walls).
+static func name_tag(text: String, of_team: int) -> Label3D:
+	var tag := Label3D.new()
+	tag.text = text
+	tag.font = HudCanvas._font("BarlowCondensed-SemiBold.ttf")
+	tag.position.y = 2.15
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.fixed_size = true
+	tag.pixel_size = 0.0006
+	tag.font_size = 32
+	tag.outline_size = 8
+	tag.modulate = Color(0.36, 0.6, 1.0) if of_team == 0 else Color(1.0, 0.45, 0.4)
+	return tag
 
 
 func is_alive() -> bool:
@@ -406,8 +415,10 @@ func _update_goal(delta: float) -> void:
 		return
 	_goal_time = randf_range(12.0, 20.0)
 	var enemy_side := 1.0 if team == 1 else -1.0  # +z is the south (blue) side
+	# Anywhere from a little on our side of the middle to the opponents' end.
+	var own_margin: float = level.world_size().y * 0.1
 	var candidates: Array = level.floor_points.filter(func(p: Vector3) -> bool:
-		return p.z * enemy_side > -12.0)
+		return p.z * enemy_side > -own_margin)
 	_goal = candidates.pick_random() if not candidates.is_empty() else Vector3.ZERO
 	_goal += Vector3(randf_range(-1.0, 1.0), 0, randf_range(-1.0, 1.0))
 
@@ -519,7 +530,7 @@ func _move_with_carrier() -> bool:
 	var carrier: Node3D = bomb.carrier if bomb.state == BombScript.State.CARRIED else null
 	if carrier == null or not is_instance_valid(carrier):
 		return _patrol(site, 8.0)
-	if "camera" in carrier:  # you: wherever you are heading
+	if carrier.human:  # a player: wherever they are heading
 		site = bomb.sites[0] if carrier.global_position.distance_to(bomb.sites[0]) < carrier.global_position.distance_to(bomb.sites[1]) else bomb.sites[1]
 	if _goal_time > 0.0 and _flat_distance(_goal) > 1.5:
 		return true
@@ -737,13 +748,8 @@ func _consider_grenade() -> void:
 	_throw_left = THROW_TIME
 	_face(aim)
 	Sfx.play_at("knife_swing", from)
-	var grenade: RigidBody3D = GrenadeScript.new()
-	grenade.thrower = self
-	grenade.team = team
-	get_parent().add_child(grenade)
-	grenade.global_position = from
-	grenade.linear_velocity = velocity_out
-	grenade.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
+	GrenadeScript.throw(self, from, velocity_out)
+	Net.send_shot(slot, PlayerScript.ORDER.find("grenade"), from, velocity_out)
 
 
 ## A throw that lands on `to`, over whatever is in the way: tries a low arc
@@ -821,6 +827,7 @@ func _try_fire() -> void:
 	get_parent().add_child(projectile)
 	projectile.global_position = from
 	Sfx.play_at(stats.sound, from)
+	Net.send_shot(slot, PlayerScript.ORDER.find(weapon), from, projectile.velocity)
 
 
 ## True if the first body between the muzzle and the aim point is a teammate
@@ -837,9 +844,15 @@ func _ally_in_line(from: Vector3, aim: Vector3) -> bool:
 
 ## Same rule as for the player's targets: a headshot always kills.
 func is_headshot(point: Vector3, direction: Vector3) -> bool:
-	var head := _model.find_child("Head", true, false) as Node3D if _model else null
+	return hits_head(_model, global_position, point, direction)
+
+
+## Whether a shot at `point`, flying in `direction`, goes through the head of
+## `model`, whose feet are at `feet`.
+static func hits_head(model: Node3D, feet: Vector3, point: Vector3, direction: Vector3) -> bool:
+	var head := model.find_child("Head", true, false) as Node3D if model else null
 	if head == null:
-		return point.y - global_position.y >= 1.45
+		return point.y - feet.y >= 1.45
 	var bounds := AABB()
 	var first := true
 	for mesh: MeshInstance3D in head.find_children("*", "MeshInstance3D", true, false):

@@ -12,7 +12,8 @@ const Models := preload("res://scripts/models.gd")
 const HudCanvas := preload("res://scripts/hud_canvas.gd")
 
 signal picked_up(bomb: Node3D, carrier: Node3D)
-signal dropped(bomb: Node3D, carrier_name: String)
+## carrier_slot: place in the match of the one who dropped it.
+signal dropped(bomb: Node3D, carrier_slot: int)
 signal planted(bomb: Node3D, by: Node3D, site: int)
 signal defused(bomb: Node3D, by: Node3D)
 signal exploded(bomb: Node3D)
@@ -45,6 +46,8 @@ var attackers := 0
 var sites: Array[Vector3] = []
 ## The bomb can only be picked up, planted, defused or go off while a round is live.
 var active := false
+## Shown from the host's game: only changes on their word (see main.gd).
+var mirror := false
 ## DEFUSED until the first reset(): nothing to follow, nothing to pick up.
 var state := State.DEFUSED
 var carrier: Node3D
@@ -66,7 +69,7 @@ var _display_material: StandardMaterial3D
 var _light: OmniLight3D
 var _marker: Sprite3D
 var _site_nodes: Array[Node3D] = []
-var _carrier_name := ""
+var _carrier_slot := -1
 var _work_frame := -10
 var _beep_left := 0.0
 var _blink := 0.0
@@ -85,16 +88,12 @@ func reset(new_carrier: Node3D, new_sites: Array[Vector3], new_attackers: int) -
 	if new_sites != sites:
 		sites = new_sites.duplicate()
 		_build_sites()
-	state = State.CARRIED
-	carrier = new_carrier
-	_carrier_name = new_carrier.display_name
 	site = -1
 	fuse_left = FUSE_TIME
 	worker = null
 	progress = 0.0
-	_show_on(new_carrier)
+	give_to(new_carrier)
 	_set_armed(false)
-	_follow_carrier()
 
 
 ## The icon over the bomb (hidden by walls, like the bomb itself): the
@@ -139,18 +138,7 @@ func work(who: Node3D, delta: float) -> bool:
 		progress = 0.0
 		_work_sound = 0.0
 	_work_frame = frame
-	# Heard while it goes on: a low electric buzz, at uneven intervals and
-	# slowly rising, while it is being armed; the clicks of the tools while
-	# it is being defused.
-	_work_sound -= delta
-	if _work_sound <= 0.0:
-		var at := who.global_position + Vector3(0, 0.6, 0)
-		if planting:
-			_work_sound = randf_range(0.2, 0.42)
-			Sfx.play_at("bomb_arm", at, lerpf(0.85, 1.2, progress) * randf_range(0.97, 1.03))
-		else:
-			_work_sound = randf_range(0.35, 0.55)
-			Sfx.play_at("bomb_defuse", at, randf_range(0.85, 1.15))
+	_make_work_sound(planting, delta)
 	progress += delta / (PLANT_TIME if planting else DEFUSE_TIME)
 	if progress >= 1.0:
 		worker = null
@@ -162,7 +150,32 @@ func work(who: Node3D, delta: float) -> bool:
 	return true
 
 
+## Heard while it goes on: a low electric buzz, at uneven intervals and
+## slowly rising, while it is being armed; the clicks of the tools while
+## it is being defused.
+func _make_work_sound(planting: bool, delta: float) -> void:
+	_work_sound -= delta
+	if _work_sound > 0.0:
+		return
+	var at := worker.global_position + Vector3(0, 0.6, 0)
+	if planting:
+		_work_sound = randf_range(0.2, 0.42)
+		Sfx.play_at("bomb_arm", at, lerpf(0.85, 1.2, progress) * randf_range(0.97, 1.03))
+	else:
+		_work_sound = randf_range(0.35, 0.55)
+		Sfx.play_at("bomb_defuse", at, randf_range(0.85, 1.15))
+
+
 func _physics_process(delta: float) -> void:
+	if mirror:
+		if state == State.CARRIED and _alive(carrier):
+			_follow_carrier()
+		elif state == State.PLANTED and active:
+			fuse_left = maxf(fuse_left - delta, 0.0)
+			_tick(delta)
+		if is_instance_valid(worker):
+			_make_work_sound(state == State.CARRIED, delta)
+		return
 	if worker != null and Engine.get_physics_frames() - _work_frame > 1:
 		worker = null
 		progress = 0.0
@@ -206,12 +219,16 @@ func _check_pickup() -> void:
 			nearest_distance = distance
 	if nearest == null:
 		return
-	state = State.CARRIED
-	carrier = nearest
-	_carrier_name = nearest.display_name
-	_show_on(nearest)
-	_follow_carrier()
+	give_to(nearest)
 	picked_up.emit(self, nearest)
+
+
+func give_to(body: Node3D) -> void:
+	state = State.CARRIED
+	carrier = body
+	_carrier_slot = body.slot
+	_show_on(body)
+	_follow_carrier()
 
 
 ## Where the bomb sits on a soldier's torso: flat against the black backpack
@@ -275,27 +292,43 @@ func drop() -> void:
 		return
 	if is_instance_valid(carrier):
 		spot = carrier.global_position
+	put_down(spot)
+	dropped.emit(self, _carrier_slot)
+
+
+func put_down(at: Vector3) -> void:
+	spot = at
 	carrier = null
 	state = State.DROPPED
 	worker = null
 	progress = 0.0
 	_lay_down()
-	dropped.emit(self, _carrier_name)
 
 
 func _plant(by: Node3D) -> void:
-	site = site_at(by.global_position)
-	spot = by.global_position
+	arm(by.global_position)
+	planted.emit(self, by, site)
+
+
+func arm(at: Vector3) -> void:
+	site = site_at(at)
+	spot = at
 	carrier = null
+	worker = null
 	state = State.PLANTED
 	fuse_left = FUSE_TIME
 	_beep_left = 0.0
 	_lay_down()
 	_set_armed(true)
-	planted.emit(self, by, site)
 
 
 func _defuse(by: Node3D) -> void:
+	disarm()
+	defused.emit(self, by)
+
+
+func disarm() -> void:
+	worker = null
 	state = State.DEFUSED
 	_set_armed(false)
 	_led_material.emission = Color(0.2, 1.0, 0.35)
@@ -303,7 +336,6 @@ func _defuse(by: Node3D) -> void:
 	_display_material.emission = Color(0.2, 1.0, 0.35)
 	_light.light_energy = 0.0
 	Sfx.play_at("bomb_defused", spot)
-	defused.emit(self, by)
 
 
 ## On the carrier: your camera does not see it on your own body.
@@ -337,14 +369,19 @@ func _tick(delta: float) -> void:
 
 ## Goes off: everyone close enough is caught in the blast.
 func _explode() -> void:
+	burst()
+	exploded.emit(self)
+	Explosion.blast(get_tree(), spot, KILL_RADIUS, BLAST_RADIUS)
+
+
+## What the explosion looks and sounds like.
+func burst() -> void:
 	state = State.EXPLODED
 	active = false
 	_device.visible = false
 	_marker.visible = false
-	exploded.emit(self)
 	Sfx.play("explosion")
 	Explosion.fireball(get_parent(), spot + Vector3(0, 0.6, 0))
-	Explosion.blast(get_tree(), spot, KILL_RADIUS, BLAST_RADIUS)
 
 
 func _set_armed(armed: bool) -> void:

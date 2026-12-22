@@ -15,7 +15,19 @@ var team := -1
 var _left := FUSE
 
 
+## Someone throws a grenade.
+static func throw(by: Node3D, from: Vector3, velocity: Vector3) -> void:
+	var grenade: RigidBody3D = new()
+	grenade.thrower = by
+	grenade.team = by.team
+	by.get_parent().add_child(grenade)
+	grenade.global_position = from
+	grenade.linear_velocity = velocity
+	grenade.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
+
+
 func _ready() -> void:
+	add_to_group("grenades")
 	mass = 0.4
 	continuous_cd = true
 	# A ball would roll on forever: it slows down like a lumpy grenade does.
@@ -60,8 +72,7 @@ func _on_floor() -> bool:
 func _explode() -> void:
 	set_physics_process(false)
 	var at := global_position
-	Sfx.play_at("explosion", at, 1.35)
-	Explosion.fireball(get_parent(), at + Vector3(0, 0.3, 0), 0.5)
+	Net.tell("grenade_exploded", [at])
 	# The thrower may have died since: nobody gets the credit then.
 	var by: Node3D = thrower if is_instance_valid(thrower) else null
 	Explosion.blast(get_tree(), at, KILL_RADIUS, RADIUS, by, team, true)

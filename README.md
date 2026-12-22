@@ -27,7 +27,31 @@ leurs crédits et licences sont dans le `CREDITS.md` de chaque dossier.
 | Menu pause (reprendre, recommencer, changer de mode, quitter) | Échap | Start |
 | Plein écran / fenêtre (plein écran au démarrage) | F11 | |
 
-## Carte
+## Multijoueur en réseau local
+Jusqu'à 10 joueurs (5 par équipe) sur le même réseau ; des soldats IA prennent les places libres.
+1. Sur un ordinateur : écran de départ → **Multijoueur en réseau local** (ou touche L) → **Créer une partie**.
+2. Sur les autres : même écran, la partie apparaît dans la liste. Sinon, entrer l'adresse affichée dans le salon de l'hôte.
+3. Dans le salon, chacun peut changer d'équipe ; l'hôte choisit la carte et le mode, puis lance la partie.
+
+- Tous les ordinateurs doivent avoir la même version du jeu. L'hôte doit autoriser le jeu dans son pare-feu
+  (UDP 24570 pour la partie, 24571 pour la liste), et macOS peut demander l'accès au réseau local.
+- On peut arriver en cours de partie : on entre en jeu à la manche suivante. Si un joueur part, un soldat IA
+  le remplace à sa réapparition ou à la manche suivante. Si l'hôte part, la partie s'arrête.
+- Le menu (Échap) n'arrête pas le jeu en réseau. Seul l'hôte peut recommencer ou ramener tout le monde au salon.
+- L'hôte calcule la partie (IA, dégâts, objectifs). Chaque joueur déplace son propre corps et détecte ses propres
+  touches, pour viser sans décalage : c'est fait pour jouer entre gens de confiance, pas contre des tricheurs.
+
+## Cartes
+Deux cartes au choix sur l'écran de départ (boutons « Carte », ou touche C) ; la dernière jouée est gardée
+quand on recommence. Elles sont décrites en ASCII dans `scripts/level.gd` (`MAPS`).
+
+### Petite arène
+Environ 63 × 66 m, pour des manches plus rapides (65 m du départ sud aux sites, contre 100 m sur la grande).
+Les deux zones de départ ne s'ouvrent que sur les côtés. Trois chemins courts : une ruelle à l'ouest, le milieu
+autour d'un bloc central, et une halle à l'est, couverte au sud ; une passerelle à l'étage traverse les trois
+au-dessus du bloc, avec une rampe à chaque bout.
+
+### Grande arène
 Arène originale d'environ 100 × 115 m, à l'échelle des grandes cartes de ce genre de jeu, entourée de bâtiments
 de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case = 3 m) :
 `GROUND` pour le rez-de-chaussée, `UPPER` pour l'étage. Elle n'est pas symétrique.
@@ -66,9 +90,9 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
   et l'arme suit le buste quand ils marchent.
 
 ## Gameplay — 5 contre 5 par manches, deux modes
-- Écran de départ (`scripts/mode_menu.gd`) : on choisit le mode, **Capture du drapeau** ou **Bombe**
+- Écran de départ (`scripts/mode_menu.gd`) : on choisit la carte puis le mode, **Capture du drapeau** ou **Bombe**
   (clic, flèches et Entrée, touches 1 et 2, ou manette), devant une vue de l'arène qui tourne lentement.
-  « Recommencer » dans le menu pause relance une partie dans le même mode ; « Changer de mode » et la fin d'un match
+  « Recommencer » dans le menu pause relance une partie dans le même mode ; « Changer de mode ou de carte » et la fin d'un match
   ramènent à l'écran de départ.
 - Toi + 4 alliés IA (bleus, au sud) contre 5 ennemis IA (rouges, au nord).
 - Manche : 4 s de gel au départ (personne ne bouge ni ne tire), puis 2 min maximum.
@@ -170,6 +194,10 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
 - `scripts/grenade.gd` — grenade lancée (rebonds, roulement freiné, explosion).
 - `scripts/explosion.gd` — effet d'explosion et dégâts de souffle, partagés par la bombe et les grenades.
 - `scripts/mode_menu.gd` — écran de départ : choix du mode de jeu.
+- `scripts/net.gd` — réseau local (autoload `Net`) : connexion, recherche des parties, salon, messages entre machines.
+  Augmenter `VERSION` quand les messages changent.
+- `scripts/net_menu.gd` — écran du réseau local : parties trouvées, création, salon.
+- `scripts/puppet.gd` — double d'un joueur ou d'un soldat simulé sur une autre machine.
 - `scripts/hud.gd` — visière : inertie et cassure du HUD, voile de dégâts, réticule et lunette.
 - `scripts/hud_canvas.gd` — tout ce que la visière affiche, dessiné à la main (scores, drapeaux, fil, vie, munitions, annonces).
 - `scripts/pause_menu.gd` — menu pause (Échap) : reprendre, recommencer, changer de mode, quitter.

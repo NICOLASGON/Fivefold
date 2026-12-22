@@ -1,12 +1,17 @@
 extends CanvasLayer
-## Shown when the game starts: pick the mode of the match, capture the flag or
-## bomb, over a slow flight around the arena. Mouse, arrows and Enter, keys
-## 1 and 2, or a gamepad.
+## Shown when the game starts: pick the map (it is rebuilt at once behind the
+## menu), then the mode of the match, capture the flag or bomb, which starts
+## it, over a slow flight around the arena. Mouse, arrows and Enter, keys
+## 1 and 2 for the mode and C for the map, or a gamepad. L opens the local
+## network screen.
 
 signal chosen(mode: String)
+signal map_chosen(map: String)
 signal quit_requested
+signal network_requested
 
 const HudCanvas := preload("res://scripts/hud_canvas.gd")
+const Level := preload("res://scripts/level.gd")
 
 const INK := HudCanvas.INK
 const AMBER := HudCanvas.AMBER
@@ -52,7 +57,11 @@ class ModeIcon extends Control:
 			draw_rect(Rect2(body.position + Vector2(20, 13), Vector2(18, 7)), HudCanvas.DANGER)
 
 
+## The map selected when the menu opens.
+var map := Level.DEFAULT_MAP
+
 var _cards: Array[Button] = []
+var _map_buttons := {}  # map id -> Button
 var _done := false
 
 
@@ -81,8 +90,22 @@ func _ready() -> void:
 	column.add_child(_label("Mode de jeu", stencil, 76, INK, true))
 	column.add_child(_label("5 contre 5 : toi et 4 alliés bleus contre 5 rouges, premier à 5 manches", data, 26, Color(INK, 0.8), true))
 	var gap := Control.new()
-	gap.custom_minimum_size.y = 20
+	gap.custom_minimum_size.y = 8
 	column.add_child(gap)
+
+	var maps := HBoxContainer.new()
+	maps.alignment = BoxContainer.ALIGNMENT_CENTER
+	maps.add_theme_constant_override("separation", 14)
+	column.add_child(maps)
+	maps.add_child(_label("Carte", stencil, 30, INK, false))
+	var group := ButtonGroup.new()
+	for map_id: String in Level.MAPS:
+		var button := _map_button(map_id, group, data)
+		maps.add_child(button)
+		_map_buttons[map_id] = button
+	var gap_maps := Control.new()
+	gap_maps.custom_minimum_size.y = 8
+	column.add_child(gap_maps)
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -93,14 +116,17 @@ func _ready() -> void:
 		row.add_child(card)
 		_cards.append(card)
 
-	var gap_after := Control.new()
-	gap_after.custom_minimum_size.y = 18
-	column.add_child(gap_after)
+	var network := Button.new()
+	network.text = "Multijoueur en réseau local (L)"
+	style_button(network, data)
+	network.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	network.pressed.connect(_open_network)
+	column.add_child(network)
 	var footer := HBoxContainer.new()
 	footer.alignment = BoxContainer.ALIGNMENT_CENTER
 	footer.add_theme_constant_override("separation", 24)
 	column.add_child(footer)
-	footer.add_child(_label("Clic, flèches et Entrée, ou touches 1 et 2", small, 21, Color(INK, 0.7), false))
+	footer.add_child(_label("Clic, flèches et Entrée, ou touches 1 et 2   ·   C : changer de carte   ·   L : réseau local", small, 21, Color(INK, 0.7), false))
 	var quit := Button.new()
 	quit.text = "Quitter le jeu"
 	quit.flat = true
@@ -116,7 +142,7 @@ func _ready() -> void:
 	_cards[0].grab_focus.call_deferred()
 
 
-func _label(text: String, font: Font, font_size: int, color: Color, centered: bool) -> Label:
+static func _label(text: String, font: Font, font_size: int, color: Color, centered: bool) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.add_theme_font_override("font", font)
@@ -128,6 +154,50 @@ func _label(text: String, font: Font, font_size: int, color: Color, centered: bo
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## A map to play on: its name and size. The selected one stays lit in amber.
+func _map_button(map_id: String, group: ButtonGroup, font: Font) -> Button:
+	var button := Button.new()
+	var extent := Level.map_size(map_id)
+	button.text = "%s   %d × %d m" % [Level.MAPS[map_id].name, roundi(extent.x), roundi(extent.y)]
+	button.toggle_mode = true
+	button.button_group = group
+	button.button_pressed = map_id == map
+	style_button(button, font)
+	button.pressed.connect(func() -> void: _pick_map(map_id))
+	return button
+
+
+## Dark glass, lit in amber when pointed at or selected (network screen too).
+static func style_button(button: Button, font: Font) -> void:
+	button.custom_minimum_size = Vector2(300, 52)
+	button.add_theme_font_override("font", font)
+	button.add_theme_font_size_override("font_size", 24)
+	for state: String in ["normal", "hover", "focus", "pressed", "hover_pressed"]:
+		var style := StyleBoxFlat.new()
+		var selected := state.ends_with("pressed")
+		style.bg_color = Color(0.07, 0.1, 0.12, 0.92) if state != "normal" else GLASS
+		style.border_color = AMBER if state != "normal" else Color(INK, 0.25)
+		style.set_border_width_all(2 if selected else 1)
+		style.border_width_left = 6 if selected else 1
+		if state == "focus":
+			style.draw_center = false  # drawn over the button: only its edge
+		style.set_content_margin_all(10)
+		button.add_theme_stylebox_override(state, style)
+	button.add_theme_color_override("font_color", Color(INK, 0.75))
+	for state: String in ["font_hover_color", "font_focus_color"]:
+		button.add_theme_color_override(state, INK)
+	for state: String in ["font_pressed_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(state, AMBER)
+
+
+func _pick_map(map_id: String) -> void:
+	if _done or map_id == map:
+		return
+	map = map_id
+	_map_buttons[map_id].button_pressed = true
+	map_chosen.emit(map_id)
 
 
 ## A large button: icon, name, what the mode is about, its key. Lit in amber
@@ -168,11 +238,27 @@ func _card(mode: Dictionary, key: int, stencil: Font, data: Font, small: Font) -
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# C: the next map.
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_C:
+		get_viewport().set_input_as_handled()
+		var ids: Array = Level.MAPS.keys()
+		_pick_map(ids[(ids.find(map) + 1) % ids.size()])
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_L:
+		get_viewport().set_input_as_handled()
+		_open_network()
+		return
 	for i in _cards.size():
 		if event.is_action_pressed("weapon_%d" % (i + 1)):
 			get_viewport().set_input_as_handled()
 			_choose(MODES[i].id)
 			return
+
+
+func _open_network() -> void:
+	if not _done:
+		_done = true
+		network_requested.emit()
 
 
 ## Only the first choice counts.

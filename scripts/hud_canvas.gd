@@ -55,6 +55,8 @@ var carrying_icon := "flag"
 var carrying_progress := -1.0
 ## Bomb mode: {text, alert, progress} shown under the score in place of the flags.
 var bomb := {}
+## Team of the player who wears this visor.
+var my_team := 0
 ## Whom you are watching while dead ("" when alive).
 var spectating := ""
 ## 1 just after a hit, back to 0 in a moment: the panels jump sideways.
@@ -214,7 +216,7 @@ func _draw_flags() -> void:
 		var width := _width(_data, text, 18) + 46.0
 		var rect := Rect2(cx - 12.0 - width if team == 0 else cx + 12.0, top, width, 28)
 		if not home:
-			var stolen: bool = team == 0 and flag.state == Flag.CARRIED
+			var stolen: bool = team == my_team and flag.state == Flag.CARRIED
 			var edge := Color(DANGER, 0.45 + 0.55 * absf(sin(_t * 5.0))) if stolen else Color(tint, 0.8)
 			_plate(rect, -1, 0.0, GLASS, edge)
 			if flag.state == Flag.DROPPED:
@@ -401,7 +403,7 @@ func _draw_strip() -> void:
 		if carrying_icon == "bomb":
 			_bomb_icon(Vector2(cursor + 9.0, rect.get_center().y + 1.0), 22.0, AMBER)
 		else:
-			_flag_icon(Vector2(cursor + 2.0, rect.end.y - 10.0), 20.0, TEAM[1])
+			_flag_icon(Vector2(cursor + 2.0, rect.end.y - 10.0), 20.0, TEAM[1 - my_team])
 		cursor += 30.0
 		if carrying_progress >= 0.0:
 			var bar := Rect2(rect.position.x + 4.0, rect.end.y - 5.0, rect.size.x - 4.0, 5.0)

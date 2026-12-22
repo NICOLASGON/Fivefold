@@ -1,17 +1,25 @@
 extends CanvasLayer
 ## Pause menu toggled with Escape (or Start on a gamepad): freezes the game and
 ## offers Resume, Restart (same mode), Change mode and Quit. Keeps running
-## while the tree is paused.
+## while the tree is paused. In a network game nothing stops: the match goes on
+## behind the menu, and only the host can restart it or go back to the lobby.
 
 signal restart_requested
 signal mode_change_requested
 signal quit_requested
+## Network game: leave it, back to the start screen.
+signal leave_requested
 
 ## Off while the game mode is being chosen (Escape does nothing then).
 var enabled := true
 
 var _root: Control
 var _resume_button: Button
+var _title: Label
+var _restart_button: Button
+var _change_button: Button
+var _leave_button: Button
+var _network := false
 
 
 func _ready() -> void:
@@ -46,6 +54,7 @@ func _ready() -> void:
 	panel.add_child(box)
 
 	var title := Label.new()
+	_title = title
 	title.text = "Pause"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 56)
@@ -54,8 +63,10 @@ func _ready() -> void:
 	box.add_child(title)
 
 	_resume_button = _make_button(box, "Reprendre", close)
-	_make_button(box, "Recommencer", func() -> void: restart_requested.emit())
-	_make_button(box, "Changer de mode", func() -> void: mode_change_requested.emit())
+	_restart_button = _make_button(box, "Recommencer", func() -> void: restart_requested.emit())
+	_change_button = _make_button(box, "Changer de mode ou de carte", func() -> void: mode_change_requested.emit())
+	_leave_button = _make_button(box, "Quitter la partie", func() -> void: leave_requested.emit())
+	_leave_button.visible = false
 	_make_button(box, "Quitter le jeu", func() -> void: quit_requested.emit())
 
 	var hint := Label.new()
@@ -68,10 +79,20 @@ func _ready() -> void:
 	_root.visible = false
 
 
+func set_network(online: bool, hosting: bool) -> void:
+	_network = online
+	_title.text = "Menu" if online else "Pause"
+	_restart_button.visible = hosting or not online
+	_change_button.visible = hosting or not online
+	_change_button.text = "Retour au salon" if online else "Changer de mode ou de carte"
+	_leave_button.visible = online
+	_leave_button.text = "Fermer la partie réseau" if hosting else "Quitter la partie réseau"
+
+
 func _make_button(parent: Control, text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(320, 60)
+	button.custom_minimum_size = Vector2(380, 60)
 	button.add_theme_font_size_override("font_size", 28)
 	button.pressed.connect(action)
 	parent.add_child(button)
@@ -108,7 +129,7 @@ func toggle() -> void:
 
 func open() -> void:
 	_root.visible = true
-	get_tree().paused = true
+	get_tree().paused = not _network
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_resume_button.grab_focus()
 

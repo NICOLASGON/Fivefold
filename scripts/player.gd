@@ -18,6 +18,8 @@ signal weapon_changed(kind: String)
 signal scope_changed(scoped: bool)
 ## The weapons you can take in hand changed (grenades, the bomb).
 signal slots_changed(slots: Array[String])
+## A shot, a slash or a throw left your hands (for the other players).
+signal fired(kind: String, from: Vector3, velocity: Vector3)
 
 ## Slot order (keys 1 to 6). Grenades only while you have some left, the
 ## bomb only while you carry it.
@@ -77,16 +79,23 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var camera: Camera3D
 var health: int
 var team := 0
+## Place in the match (see main.gd), and not an AI soldier.
+var slot := 0
+var human := true
 var display_name := "Toi"
 var color := Color(0.2, 0.45, 1.0)
 ## Down on one knee (crouch key held): lower, slower, steadier aim.
 var crouched := false
 ## Who landed the killing blow (for the death message), or null.
 var killed_by: Node3D
+var killed_by_headshot := false
 ## During the freeze time at the start of a round: can look around, not move or shoot.
 var frozen := false
 ## Planting or defusing the bomb: same as frozen, for as long as it lasts.
 var busy := false
+## Network game: the pause menu is open while the game goes on. No moving or
+## shooting, but you can still be hit.
+var in_menu := false
 ## Bomb mode: you have the bomb (set by the game).
 var carrying_bomb := false
 ## Teammates' bodies (used for spotting and the spectator camera; shots hit them).
@@ -198,10 +207,10 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 	_update_crouch(delta)
-	if Input.is_action_just_pressed("jump") and is_on_floor() and not frozen and not busy and not crouched:
+	if Input.is_action_just_pressed("jump") and is_on_floor() and not frozen and not busy and not crouched and not in_menu:
 		velocity.y = jump_velocity
 
-	var input := Vector2.ZERO if frozen or busy else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if frozen or busy or in_menu else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
 	var move_speed := speed * (0.6 if scoped else 1.0) * (CROUCH_SPEED if crouched else 1.0)
 	if direction:
@@ -213,10 +222,10 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
-	if stick:
+	if stick and not in_menu:
 		_look(stick * gamepad_look_speed * delta * camera.fov / NORMAL_FOV)
 
-	if Input.is_action_just_pressed("reload"):
+	if Input.is_action_just_pressed("reload") and not in_menu:
 		start_reload()
 	if Input.is_action_pressed("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not frozen and not busy:
 		_try_fire()
@@ -252,7 +261,7 @@ func head_point() -> Vector3:
 ## Kneels while the crouch key is held (and always while planting the bomb);
 ## stands back up only where there is room above the head.
 func _update_crouch(delta: float) -> void:
-	var wants := (Input.is_action_pressed("crouch") and not frozen) or busy
+	var wants := (Input.is_action_pressed("crouch") and not frozen and not in_menu) or busy
 	if wants != crouched and (wants or _room_to_stand()):
 		crouched = wants
 		var height := CROUCH_HEIGHT if crouched else HEIGHT
@@ -380,6 +389,19 @@ func _leave_corpse(attacker: Node3D) -> void:
 	_held_kind = ""
 
 
+## Your name, team and place in the match, for the round that starts.
+func take_place(new_slot: int, new_team: int, new_name: String, new_color: Color) -> void:
+	slot = new_slot
+	team = new_team
+	display_name = new_name
+	if new_color == color:
+		return
+	color = new_color
+	if _model:
+		_model.free()
+		_build_body()
+
+
 ## Back in the fight for a new round: full health and ammo, at `where`, facing `yaw`.
 func reset_for_round(where: Vector3, yaw: float) -> void:
 	global_position = where
@@ -392,6 +414,7 @@ func reset_for_round(where: Vector3, yaw: float) -> void:
 		_build_body()
 	health = max_health
 	killed_by = null
+	killed_by_headshot = false
 	for kind: String in _ammo:
 		_ammo[kind] = WEAPONS[kind].magazine
 		_reserve[kind] = WEAPONS[kind].start
@@ -643,6 +666,7 @@ func _try_fire() -> void:
 	projectile.velocity = direction * weapon.speed
 	get_parent().add_child(projectile)
 	projectile.global_position = muzzle
+	fired.emit(current, muzzle, projectile.velocity)
 
 	if current == "sniper":
 		camera.rotation.x = minf(camera.rotation.x + 0.035, deg_to_rad(89.0))  # muzzle climb
@@ -664,13 +688,12 @@ func _throw_grenade() -> void:
 	_throw_left = THROW_TIME
 	Sfx.play("knife_swing")
 	var aim := camera.global_basis
-	var grenade: RigidBody3D = GrenadeScript.new()
-	grenade.thrower = self
-	grenade.team = team
-	get_parent().add_child(grenade)
-	grenade.global_position = camera.global_position - aim.z * 0.4 + aim.x * 0.1 - aim.y * 0.08
-	grenade.linear_velocity = -aim.z * THROW_SPEED + Vector3.UP * 2.0 + Vector3(velocity.x, 0, velocity.z) * 0.6
-	grenade.angular_velocity = Vector3(randf_range(-8, 8), randf_range(-8, 8), randf_range(-8, 8))
+	var from := camera.global_position - aim.z * 0.4 + aim.x * 0.1 - aim.y * 0.08
+	var speed_out := -aim.z * THROW_SPEED + Vector3.UP * 2.0 + Vector3(velocity.x, 0, velocity.z) * 0.6
+	# In someone else's game, the grenade flies on their machine.
+	if Net.is_authority():
+		GrenadeScript.throw(self, from, speed_out)
+	fired.emit("grenade", from, speed_out)
 	ammo_changed.emit(ammo, 0, false)
 	_out_of_grenades = ammo == 0
 
@@ -686,6 +709,7 @@ func _knife_attack() -> void:
 	var reach: float = weapon.range
 	var forward := -camera.global_basis.z
 	var from := camera.global_position
+	fired.emit("knife", from, forward)
 	var enemy: Node3D = null
 	var headshot := false
 	var query := PhysicsRayQueryParameters3D.create(from, from + forward * reach)
@@ -709,9 +733,10 @@ func _knife_attack() -> void:
 				enemy = candidate
 	if enemy == null:
 		return
+	var enemy_team: int = enemy.team
 	var killed: bool = enemy.take_damage(weapon.damage, headshot, forward, self)
 	Sfx.play("knife_hit")
-	if enemy.team != team:
+	if enemy_team != team:
 		notify_hit(headshot, killed)
 
 
@@ -732,12 +757,18 @@ func notify_hit(headshot: bool, killed: bool) -> void:
 	hit_landed.emit(headshot, killed)
 
 
-func take_damage(amount: int, attacker: Node3D = null) -> void:
+func take_damage(amount: int, attacker: Node3D = null, headshot := false) -> void:
+	set_health(0 if headshot else maxi(health - amount, 0), attacker, headshot)
+
+
+## Your health after a hit (in someone else's game, they decide it).
+func set_health(value: int, attacker: Node3D = null, headshot := false) -> void:
 	if health <= 0:
 		return
-	health = maxi(health - amount, 0)
+	health = value
 	if health == 0:
 		killed_by = attacker
+		killed_by_headshot = headshot
 	health_changed.emit(health, max_health)
 	Sfx.play("hurt")
 	if health == 0:

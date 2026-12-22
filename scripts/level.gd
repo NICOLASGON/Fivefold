@@ -1,10 +1,17 @@
 extends Node3D
-## The arena: about 100 x 115 m inside a ring of tall buildings, on two levels.
-## The defenders start at the north end, between bomb sites A (west) and B
-## (east); the attackers start at the south end. Three ways lead north: a
-## winding alley on the west, the middle (a courtyard crossed by a bridge),
-## and a covered market hall on the east. Built from two ASCII plans, and
-## bakes a navigation mesh over both levels at startup.
+## An arena inside a ring of tall buildings, on two levels, built from the two
+## ASCII plans of the map picked in `map` (see MAPS), with a navigation mesh
+## baked over both levels at startup. On every map the defenders start at the
+## north end, between bomb sites A (west) and B (east), and the attackers at
+## the south end.
+## - "large": about 100 x 115 m. Three ways lead north: a winding alley on the
+##   west, the middle (a courtyard crossed by a bridge), and a covered market
+##   hall on the east.
+## - "small": about 63 x 66 m, for faster rounds. Both start rooms open
+##   sideways only. Three short ways lead north: an alley on the west, the
+##   middle around a central block, and a hall on the east (covered at its
+##   south end); a catwalk crosses all three over the block, with a ramp at
+##   each end.
 ##
 ## Ground plan, one character = one CELL x CELL square:
 ##   X  building (OUTER_HEIGHT: nobody sees or climbs over it)     .  floor
@@ -32,7 +39,7 @@ const RAIL_THICKNESS := 0.12
 const BLOCK := Vector3(2.2, 1.2, 2.2)
 const PILLAR := 0.9
 
-const GROUND := [
+const LARGE_GROUND := [
 	"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
 	"X..........XnnnnnnnnnnX..........X",
 	"X...........cnnnFnnnnn......#....X",
@@ -72,7 +79,7 @@ const GROUND := [
 	"XXXXXXXXXssssssssssssssssXXXXXXXXX",
 	"XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
 ]
-const UPPER := [
+const LARGE_UPPER := [
 	"                                  ",
 	" .........                    ... ",
 	" ^                            ... ",
@@ -112,9 +119,65 @@ const UPPER := [
 	"                                  ",
 	"                                  ",
 ]
+const SMALL_GROUND := [
+	"XXXXXXXXXXXXXXXXXXXXX",
+	"X......XnnnnnX......X",
+	"X..A....nnFnn....B..X",
+	"X.......nnnnn..o....X",
+	"X#..m..XXXXXXX.....cX",
+	"X.....m......m#.....X",
+	"Xc...............m..X",
+	"XX..XXX.......XX...XX",
+	"XX..XXX.m...c.XX...XX",
+	"X....XX..###..XX....X",
+	"X........###........X",
+	"X....XX..###..XX....X",
+	"XX..XXX.......XX...XX",
+	"XX..XXX....m..XX..mXX",
+	"XX............XX...XX",
+	"X...m....c..........X",
+	"X..#...XXXXXXX....#.X",
+	"XXXX..XsssssssX..XXXX",
+	"XXXX...ssmssss...XXXX",
+	"XXXXc..sssfsss..mXXXX",
+	"XXXX...sssssss...XXXX",
+	"XXXXXXXXXXXXXXXXXXXXX",
+]
+const SMALL_UPPER := [
+	"                     ",
+	"                     ",
+	"                     ",
+	"                     ",
+	"                     ",
+	"                     ",
+	"                     ",
+	"                     ",
+	"                     ",
+	"         #..         ",
+	"  >>>...........<<<  ",
+	"         ..#         ",
+	"                rrr  ",
+	"                rrr  ",
+	"                rrr  ",
+	"                     ",
+	"                     ",
+	"                     ",
+	"                     ",
+	"                     ",
+	"                     ",
+	"                     ",
+]
+## The maps, by id: name shown on the start screen and the two plans.
+const MAPS := {
+	"large": {"name": "Grande arène", "ground": LARGE_GROUND, "upper": LARGE_UPPER},
+	"small": {"name": "Petite arène", "ground": SMALL_GROUND, "upper": SMALL_UPPER},
+}
+const DEFAULT_MAP := "large"
 const FLOOR_CHARS := ".nsFfAB"
 const RAMP_STEP := {"^": Vector2i(0, -1), "v": Vector2i(0, 1), "<": Vector2i(-1, 0), ">": Vector2i(1, 0)}
 
+## Which of the MAPS to build: set it before the level enters the tree.
+var map := DEFAULT_MAP
 ## Both plans, north to south.
 var ground: Array[String] = []
 var upper: Array[String] = []
@@ -153,8 +216,9 @@ func _ready() -> void:
 # ------------------------------------------------------------------- plans --
 
 func _read_plans() -> void:
-	ground.assign(GROUND)
-	upper.assign(UPPER)
+	var plans: Dictionary = MAPS.get(map, MAPS[DEFAULT_MAP])
+	ground.assign(plans.ground)
+	upper.assign(plans.upper)
 	var sites := {}
 	flag_bases = [Vector3.ZERO, Vector3.ZERO]
 	for row in rows():
@@ -169,6 +233,12 @@ func _read_plans() -> void:
 				"n": north_spawns.append(at)
 	bomb_sites = [sites["A"], sites["B"]]
 	player_start = flag_bases[0]
+
+
+## Size on the ground of one of the MAPS, in metres (x = width, y = depth).
+static func map_size(map_id: String) -> Vector2:
+	var plan: Array = MAPS[map_id].ground
+	return Vector2(plan[0].length(), plan.size()) * CELL
 
 
 func columns() -> int:

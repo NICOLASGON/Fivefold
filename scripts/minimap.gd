@@ -107,12 +107,12 @@ func _draw() -> void:
 	for soldier in get_tree().get_nodes_in_group("soldiers"):
 		if not soldier.is_alive():
 			continue
-		var ally: bool = soldier.team == 0
+		var ally: bool = soldier.team == player.team
 		if not ally and soldier.spotted_until < now:
 			continue
 		var e := _to_map(soldier.global_position, world, scale_px)
 		draw_circle(e, 5.0, Color.BLACK)
-		draw_circle(e, 4.0, ALLY if ally else ENEMY)
+		draw_circle(e, 4.0, ALLY if soldier.team == 0 else ENEMY)
 		if _upstairs(soldier):
 			draw_arc(e, 6.0, 0.0, TAU, 14, Color.WHITE, 1.2)
 

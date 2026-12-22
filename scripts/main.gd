@@ -1,7 +1,7 @@
 extends Node3D
 ## Builds the whole game in code (input map, lighting, level, crates, HUD) and
 ## runs a 5v5 match: you and 4 AI allies (blue) against 5 AI enemies (red),
-## in the mode picked on the start screen:
+## on the map and in the mode picked on the start screen:
 ## - capture the flag: the dead come back on their own side after
 ##   respawn_delay, and a team wins the round by bringing the other team's flag
 ##   back to its own base (out of time: the team with more eliminations);
@@ -13,6 +13,12 @@ extends Node3D
 ##   time runs out before it is planted. The teams swap ends after
 ##   HALF_ROUNDS rounds.
 ## The first team to win WIN_ROUNDS rounds wins the match.
+##
+## On a local network (see net.gd), other players take the place of AI
+## soldiers in either team. The host's game decides everything: it tells every
+## machine, itself included, what happens (Net.tell), and the net_* functions
+## show it. Alone, it works the same way, with nobody else to tell.
+## Everyone in a match has a slot: 0 to 4 for the blue team, 5 to 9 for the red.
 
 const PlayerScript := preload("res://scripts/player.gd")
 const SoldierScript := preload("res://scripts/soldier.gd")
@@ -25,6 +31,11 @@ const Models := preload("res://scripts/models.gd")
 const FlagScript := preload("res://scripts/flag.gd")
 const BombScript := preload("res://scripts/bomb.gd")
 const ModeMenuScript := preload("res://scripts/mode_menu.gd")
+const NetMenuScript := preload("res://scripts/net_menu.gd")
+const PuppetScript := preload("res://scripts/puppet.gd")
+const ProjectileScript := preload("res://scripts/projectile.gd")
+const GrenadeScript := preload("res://scripts/grenade.gd")
+const Explosion := preload("res://scripts/explosion.gd")
 
 enum Phase { FREEZE, LIVE, ROUND_END, MATCH_END, MENU }
 
@@ -52,9 +63,18 @@ const DEFEND_JOBS := ["anchor", "anchor", "ambush", "ambush", "hunt"]
 ## Bomb mode: the blue team attacks for this many rounds, then defends.
 const HALF_ROUNDS := 4
 const TEAM_NAMES := ["bleus", "rouges"]
+const TEAM_ADJECTIVES := ["bleu", "rouge"]
+const SOLDIER_NAMES := ["Bleu %d", "Rouge %d"]
+## Network: positions are sent every SEND_EVERY physics frames, the crates
+## that moved every CRATES_EVERY.
+const SEND_EVERY := 2
+const CRATES_EVERY := 6
 
 ## "ctf" (capture the flag) or "bomb". Empty: the start screen asks.
 @export var mode := ""
+## Which map of level.gd to play on. Empty: the one played last (the large one
+## at first); the start screen lets you change it.
+@export var map := ""
 @export var spawn_crates := true
 @export var freeze_time := 4.0
 @export var round_time := 120.0
@@ -86,26 +106,48 @@ var _round_deaths := 0
 var _round_kills := [0, 0]  # eliminations in this round: blue, red
 ## Bodies of each team (index = team), shared with its members: sight lines go through teammates.
 var _team_rids: Array = [[], []]
-## Combatants waiting to come back: {left, team, player} or {left, team, name, role, escort}.
+## Combatants waiting to come back: {left, slot}.
 var _respawns: Array[Dictionary] = []
 var _bomb: Node3D
 var _minimap: Control
 var _menu: CanvasLayer
 var _menu_angle := 0.0
+var _crates: Array[Node3D] = []
+## Who is in the match: slot -> {slot, team, peer (0: AI soldier), name, weapon,
+## at, yaw, life, job (rank among the AI soldiers of the team)}, and their
+## bodies: slot -> node (freed once dead).
+var _roster := {}
+var _bodies := {}
+var _my_slot := -1
+var _my_respawn := 0.0
+## Counts the lives given out, so that a position sent in a previous life is ignored.
+var _life := 0
+var _frame := 0
+## You hold the use key (or fire with the bomb in hand).
+var _using := false
+## The opponents you saw last (one bit per slot).
+var _seen := 0
+## Host: where the clients last saw each crate. Client: where each one goes.
+var _crate_spots: Array[Transform3D] = []
+var _shown_grenades := {}
 
 ## Mode for the next load of the scene ("Recommencer" keeps the mode, without the start screen).
 static var _next_mode := ""
+## Map of the last game: kept when the scene is loaded again.
+static var _last_map := LevelScript.DEFAULT_MAP
 
 
 func _ready() -> void:
 	_setup_input()
 	_setup_environment()
 	Models.warm_up()  # sculpt the soldier model once now, not on the first spawn
-	_level = LevelScript.new()
-	add_child(_level)
+	if Net.online:
+		map = Net.lobby_map
+	if not LevelScript.MAPS.has(map):
+		map = _last_map
+	_build_level()
 	_spawn_hud()
 	_spawn_player()
-	_spawn_crates()
 	_spectator = Camera3D.new()
 	_spectator.fov = 80.0
 	_spectator.cull_mask &= ~PlayerScript.Models.VIEW_LAYER
@@ -119,7 +161,18 @@ func _ready() -> void:
 	_pause_menu.restart_requested.connect(_restart)
 	_pause_menu.mode_change_requested.connect(_change_mode)
 	_pause_menu.quit_requested.connect(_quit)
+	_pause_menu.leave_requested.connect(Net.leave)
 	add_child(_pause_menu)
+	Net.player_left.connect(_on_player_left)
+	Net.lobby_changed.connect(_on_lobby_changed)
+	if Net.online or Net.farewell != "":
+		_next_mode = ""
+		if Net.in_match:
+			_begin(Net.lobby_mode)
+		else:
+			_show_menu_view()
+			_show_net_menu()
+		return
 	if mode == "" and _next_mode != "":
 		mode = _next_mode
 	_next_mode = ""
@@ -131,16 +184,66 @@ func _ready() -> void:
 
 ## Start screen: the arena seen from above, slowly turning, behind the choice of mode.
 func _show_mode_menu() -> void:
+	_show_menu_view()
+	_menu = ModeMenuScript.new()
+	_menu.map = map
+	_menu.map_chosen.connect(_change_map)
+	_menu.chosen.connect(_begin)
+	_menu.quit_requested.connect(_quit)
+	_menu.network_requested.connect(_show_net_menu)
+	add_child(_menu)
+
+
+func _show_menu_view() -> void:
 	_phase = Phase.MENU
 	_hud.visible = false
 	_player.frozen = true
 	_player.set_process_unhandled_input(false)
 	_pause_menu.enabled = false
 	_spectator.current = true
-	_menu = ModeMenuScript.new()
-	_menu.chosen.connect(_begin)
-	_menu.quit_requested.connect(_quit)
+
+
+## Network screen, in place of the start screen: find or create a game, then
+## the lobby until the match starts.
+func _show_net_menu() -> void:
+	if _menu:
+		_menu.queue_free()
+	_menu = NetMenuScript.new()
+	_menu.map = map
+	_menu.back_requested.connect(func() -> void:
+		_menu.queue_free()
+		_show_mode_menu())
 	add_child(_menu)
+
+
+## Everyone in the lobby sees the map picked by the host.
+func _on_lobby_changed() -> void:
+	if _phase == Phase.MENU and Net.online:
+		_change_map(Net.lobby_map)
+
+
+## Builds the map picked in `map` and its crates, in place of the current ones.
+func _build_level() -> void:
+	if _level:
+		_level.queue_free()
+	for crate in _crates:
+		crate.queue_free()
+	_crates.clear()
+	_last_map = map
+	_level = LevelScript.new()
+	_level.map = map
+	add_child(_level)
+	_spawn_crates()
+
+
+## Start screen: another map, built at once behind the menu.
+func _change_map(map_id: String) -> void:
+	if _phase != Phase.MENU or map_id == map or not LevelScript.MAPS.has(map_id):
+		return
+	map = map_id
+	_build_level()
+	_minimap.level = _level
+	_player.position = _level.player_start + Vector3(0, 0.1, 0)
 
 
 func _begin(chosen_mode: String) -> void:
@@ -161,7 +264,18 @@ func _begin(chosen_mode: String) -> void:
 		_spawn_flags()
 		_minimap.flags = _flags
 	_hud.set_round_score(0, 0)
-	_start_round()
+	_pause_menu.set_network(Net.online, Net.hosting)
+	if not Net.is_authority():
+		_timer = 0.0
+		for crate: RigidBody3D in _crates:
+			crate.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+			crate.freeze = true
+			_crate_spots.append(crate.transform)
+		_player.frozen = true
+		_hud.show_message("Connexion à la partie")
+	Net.attach(self)
+	if Net.is_authority():
+		_start_round()
 
 
 func _process(delta: float) -> void:
@@ -169,7 +283,10 @@ func _process(delta: float) -> void:
 	match _phase:
 		Phase.MENU:
 			_menu_angle += delta * 0.06
-			_spectator.global_position = Vector3(cos(_menu_angle) * 50.0, 74.0, sin(_menu_angle) * 50.0)
+			# From high enough to see the whole map, whatever its size.
+			var world: Vector2 = _level.world_size()
+			var reach := maxf(world.x, world.y)
+			_spectator.global_position = Vector3(cos(_menu_angle) * reach * 0.44, reach * 0.65, sin(_menu_angle) * reach * 0.44)
 			_spectator.look_at(Vector3(0, -4, 0))
 			return
 		Phase.FREEZE:
@@ -178,25 +295,32 @@ func _process(delta: float) -> void:
 				_countdown_shown = left
 				_hud.show_countdown(_round, left, _round_goal())
 			_hud.set_clock(round_time)
-			if _timer <= 0.0:
-				_go_live()
+			if _timer <= 0.0 and Net.is_authority():
+				Net.tell("live")
 		Phase.LIVE:
 			_mark_seen_by_player(delta)
 			if _bomb:
 				var planted: bool = _bomb.state == BombScript.State.PLANTED
 				_hud.set_clock(_bomb.fuse_left if planted else _timer, planted)
-				if _timer <= 0.0 and not planted and _bomb.state != BombScript.State.DEFUSED:
+				if Net.is_authority() and _timer <= 0.0 and not planted and _bomb.state != BombScript.State.DEFUSED:
 					_end_round(1 - _bomb.attackers, "Temps écoulé : la bombe n'a pas été posée")
 			else:
 				_hud.set_clock(_timer)
-				_update_respawns(delta)
-				if _timer <= 0.0:
+				if _my_respawn > 0.0:
+					_my_respawn = maxf(_my_respawn - delta, 0.0)
+					_hud.set_respawn_in(ceili(_my_respawn))
+				if Net.is_authority():
+					_update_respawns(delta)
+				if Net.is_authority() and _timer <= 0.0:
 					_end_round(_timeout_winner(), "Temps écoulé")
 		Phase.ROUND_END:
-			if _timer <= 0.0:
+			if _timer <= 0.0 and Net.is_authority():
 				_start_round()
 		Phase.MATCH_END:
-			if _timer <= 0.0:
+			if _timer <= 0.0 and Net.hosting:
+				Net.to_lobby()
+				return
+			if _timer <= 0.0 and not Net.online:
 				# This scene leaves the tree right away: nothing more to update.
 				get_tree().reload_current_scene()
 				return
@@ -211,16 +335,30 @@ func _process(delta: float) -> void:
 ## key too, which takes it in hand); holding the use key next to the planted
 ## bomb defuses it. No moving or shooting meanwhile.
 func _physics_process(delta: float) -> void:
+	_player.in_menu = Net.online and _pause_menu.is_open()
+	if Net.online and _phase != Phase.MENU:
+		_synchronize(delta)
+	_using = false
 	if _bomb == null:
 		return
 	var working := false
-	var using := Input.is_action_pressed("use")
+	var using: bool = Input.is_action_pressed("use") and not _player.in_menu
 	if using and _player.current != "bomb" and _bomb.can_plant(_player):
 		_player.equip("bomb")
-	var firing: bool = Input.is_action_pressed("fire") and _player.current == "bomb"
+	var firing: bool = Input.is_action_pressed("fire") and _player.current == "bomb" and not _player.in_menu
 	if _phase == Phase.LIVE and _player.is_alive() and (using or firing):
-		working = _bomb.work(_player, delta)
+		_using = true
+		if Net.is_authority():
+			working = _bomb.work(_player, delta)
+		else:
+			# The host does the work: here, only hold still meanwhile.
+			working = (_bomb.can_plant(_player) or _bomb.can_defuse(_player)) \
+				and (not is_instance_valid(_bomb.worker) or _bomb.worker == _player)
 	_player.busy = working
+	if Net.hosting and _phase == Phase.LIVE:
+		for body in _living_puppets():
+			if body.using:
+				_bomb.work(body, delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -231,8 +369,50 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- Rounds -------------------------------------------------------------------
 
+## Host: who plays this round and from where. Players first in each team, then
+## AI soldiers to make five.
 func _start_round() -> void:
-	_round += 1
+	Net.admit_waiting()
+	_crate_spots.clear()  # newcomers have not seen where the crates are
+	var number := _round + 1
+	var attackers := 0 if number <= HALF_ROUNDS else 1
+	var blue_south := _bomb == null or attackers == 0
+	# Facing the other end: north (yaw 0) from the south end.
+	var blue_yaw := 0.0 if blue_south else PI
+	var roster: Array[Dictionary] = []
+	_life += 1
+	for team in 2:
+		var spots := _team_spots(_level.south_spawns if blue_south == (team == 0) else _level.north_spawns)
+		var peers := Net.humans(team)
+		for i in TEAM_SIZE:
+			roster.append(_entry(team * TEAM_SIZE + i, peers[i] if i < peers.size() else 0, i - peers.size(),
+				spots[i], blue_yaw if team == 0 else PI - blue_yaw))
+	# The bomb goes to one of the attackers, you included.
+	var carrier := attackers * TEAM_SIZE + randi() % TEAM_SIZE if _bomb else -1
+	Net.tell("round_started", [{"round": number, "score": _score, "roster": roster, "carrier": carrier}])
+
+	SoldierScript.intel_time.assign([-100.0, -100.0])
+	for slot: int in _bodies:
+		_brief(slot)
+	if _bomb:
+		_bomb.target_site = randi() % _bomb.sites.size()
+
+
+## Host: a line of the roster. `job` is the rank among the AI soldiers of the team.
+func _entry(slot: int, peer: int, job: int, where: Vector3, yaw: float) -> Dictionary:
+	@warning_ignore("integer_division")
+	var team := slot / TEAM_SIZE
+	var soldier_name: String = SOLDIER_NAMES[team] % (job + 1)
+	if peer != 0:
+		soldier_name = Net.players[peer].name if Net.online else "Toi"
+	var roll := randf()
+	return {"slot": slot, "team": team, "peer": peer, "job": job, "name": soldier_name, "at": where + Vector3(0, 0.1, 0),
+		"yaw": yaw, "life": _life, "weapon": "smg" if roll < 0.6 else ("sniper" if roll < 0.8 else "pistol")}
+
+
+func net_round_started(info: Dictionary) -> void:
+	_round = info.round
+	_score = info.score
 	_phase = Phase.FREEZE
 	_timer = freeze_time
 	_countdown_shown = -1
@@ -252,73 +432,126 @@ func _start_round() -> void:
 	_round_deaths = 0
 	_round_kills = [0, 0]
 	_respawns.clear()
+	_my_respawn = 0.0
+	_hud.set_respawn_in(0)
 	_player.busy = false
 	if _bomb:
 		_bomb.active = false
 
-	var attackers := _attackers()
-	var blue_south := _bomb == null or attackers == 0
-	var blue_spots := _team_spots(_level.south_spawns if blue_south else _level.north_spawns)
-	var red_spots := _team_spots(_level.north_spawns if blue_south else _level.south_spawns)
-	# Facing the other end: north (yaw 0) from the south end.
-	var blue_yaw := 0.0 if blue_south else PI
-
-	_player.reset_for_round(blue_spots[0] + Vector3(0, 0.1, 0), blue_yaw)
-	_player.collision_layer = 1
+	_roster.clear()
+	_bodies.clear()
+	_my_slot = -1
+	for entry: Dictionary in info.roster:
+		_roster[entry.slot] = entry
+		if entry.peer == Net.my_id():
+			_my_slot = entry.slot
+			SoldierScript.viewer_team = entry.team
+			_hud.set_team(entry.team)
+	for slot: int in _roster:
+		_spawn_body(_roster[slot])
 	_player.frozen = true
-	_last_health = _player.health
-
-	var sites: Array[Vector3] = []
-	sites.assign(_level.bomb_sites)
-	SoldierScript.intel_time.assign([-100.0, -100.0])
-	var blue: Array[Node3D] = [_player]
-	var red: Array[Node3D] = []
-	for i in TEAM_SIZE - 1:
-		var ally := _spawn_soldier(0, "Bleu %d" % (i + 1), blue_spots[i + 1], blue_yaw, BLUE_ROLES[i % BLUE_ROLES.size()])
-		# Two allies escort you (in bomb mode, only while your team attacks).
-		if i < 2 and (_bomb == null or attackers == 0):
-			ally.escort = _player
-		# Bomb mode: a job for the round; defending, spread over the two sites.
-		ally.post = sites[i % 2]
-		ally.job = (ATTACK_JOBS if attackers == 0 else DEFEND_JOBS)[i]
-		blue.append(ally)
-	for i in TEAM_SIZE:
-		var enemy := _spawn_soldier(1, "Rouge %d" % (i + 1), red_spots[i], PI - blue_yaw, RED_ROLES[i % RED_ROLES.size()])
-		enemy.post = sites[i % 2]
-		enemy.job = (ATTACK_JOBS if attackers == 1 else DEFEND_JOBS)[i]
-		red.append(enemy)
-	_team_rids.clear()
-	for members: Array[Node3D] in [blue, red]:
-		var rids: Array[RID] = []
-		for member in members:
-			rids.append(member.get_rid())
-		for member in members:
-			if member == _player:
-				_player.teammate_rids = rids
-			else:
-				member.set_teammates(rids)
-		_team_rids.append(rids)
+	_team_rids = [_rids(0), _rids(1)]
+	for slot: int in _bodies:
+		_share_team(slot)
 
 	_hud.set_round(_round)
+	_hud.set_round_score(_score[0], _score[1])
 	_hud.set_clock(round_time)
 	if _bomb:
-		# The bomb goes to one of the attackers, you included.
-		var carrier: Node3D = (blue if attackers == 0 else red).pick_random()
-		_bomb.reset(carrier, sites, attackers)
-		_player.set_carrying_bomb(carrier == _player)
-		_bomb.target_site = randi() % sites.size()
+		var sites: Array[Vector3] = []
+		sites.assign(_level.bomb_sites)
+		_bomb.reset(_bodies[info.carrier], sites, _attackers())
+		_player.set_carrying_bomb(info.carrier == _my_slot)
 		_hud.set_alive(TEAM_SIZE, TEAM_SIZE)
 	else:
 		_hud.set_round_kills(0, 0)
 	Sfx.play("wave_start")
 
 
+## Puts someone of the roster on the map: you, an AI soldier (on the host), or
+## the double of someone who is played on another machine.
+func _spawn_body(entry: Dictionary) -> void:
+	var color := BLUE_COLOR if entry.team == 0 else RED_COLOR
+	if entry.slot == _my_slot:
+		_player.take_place(entry.slot, entry.team, entry.name, color)
+		_player.reset_for_round(entry.at, entry.yaw)
+		_player.collision_layer = 1
+		_last_health = _player.health
+		_bodies[entry.slot] = _player
+		return
+	var body: Node3D
+	if entry.peer == 0 and Net.is_authority():
+		body = SoldierScript.new()
+		body.weapon = entry.weapon
+		body.level = _level
+		if not _flags.is_empty():
+			body.own_flag = _flags[entry.team]
+			body.enemy_flag = _flags[1 - entry.team]
+	else:
+		body = PuppetScript.new()
+		body.peer = entry.peer
+		body.human = entry.peer != 0
+		body.life = entry.life
+		if entry.peer == 0:
+			body.current = entry.weapon
+	body.slot = entry.slot
+	body.team = entry.team
+	body.display_name = entry.name
+	body.color = color
+	body.bomb = _bomb
+	body.position = entry.at
+	body.rotation.y = entry.yaw
+	if Net.is_authority():
+		body.died.connect(_on_combatant_died)
+	add_child(body)
+	_bodies[entry.slot] = body
+
+
+## Host: what an AI soldier does this round (or this life).
+func _brief(slot: int) -> void:
+	var entry: Dictionary = _roster[slot]
+	if entry.peer != 0:
+		return
+	var soldier: Node3D = _bodies[slot]
+	var job: int = entry.job
+	var players: Array[Node3D] = []
+	for other: int in _roster:
+		if _roster[other].team == entry.team and _roster[other].peer != 0 and is_instance_valid(_bodies.get(other)):
+			players.append(_bodies[other])
+	var roles: Array = RED_ROLES if players.is_empty() else BLUE_ROLES
+	soldier.role = roles[job % roles.size()]
+	var attacking: bool = entry.team == _attackers()
+	# Two soldiers escort the players of their team (in bomb mode, only while it attacks).
+	if job < 2 and not players.is_empty() and (_bomb == null or attacking):
+		soldier.escort = players[job % players.size()]
+	# Bomb mode: a job for the round; defending, spread over the two sites.
+	soldier.post = _level.bomb_sites[job % 2]
+	soldier.job = (ATTACK_JOBS if attacking else DEFEND_JOBS)[job % TEAM_SIZE]
+
+
+func _rids(team: int) -> Array[RID]:
+	var rids: Array[RID] = []
+	for slot: int in _bodies:
+		if _roster[slot].team == team:
+			rids.append(_bodies[slot].get_rid())
+	return rids
+
+
+## Sight lines go through teammates.
+func _share_team(slot: int) -> void:
+	var body: Node3D = _bodies[slot]
+	if body == _player:
+		_player.teammate_rids = _team_rids[body.team]
+	elif body.has_method("set_teammates"):
+		body.set_teammates(_team_rids[body.team])
+
+
 ## What to do this round, under the countdown.
 func _round_goal() -> String:
 	if _bomb == null:
-		return "Ramène le drapeau rouge sur ta base"
+		return "Ramène le drapeau %s sur ta base" % TEAM_ADJECTIVES[1 - _player.team]
 	var swap := "Changement de camp. " if _round == HALF_ROUNDS + 1 else ""
-	if _bomb.attackers == 0:
+	if _bomb.attackers == _player.team:
 		if _bomb.carrier == _player:
 			return swap + "Tu as la bombe (6) : pose-la sur le site A ou B"
 		return swap + "Attaque : posez la bombe sur le site A ou B"
@@ -351,27 +584,7 @@ func _team_spots(points: Array[Vector3]) -> Array[Vector3]:
 	return spots
 
 
-func _spawn_soldier(team: int, soldier_name: String, where: Vector3, yaw: float, role: String) -> Node3D:
-	var soldier: CharacterBody3D = SoldierScript.new()
-	soldier.team = team
-	soldier.display_name = soldier_name
-	soldier.color = BLUE_COLOR if team == 0 else RED_COLOR
-	var roll := randf()
-	soldier.weapon = "smg" if roll < 0.6 else ("sniper" if roll < 0.8 else "pistol")
-	soldier.level = _level
-	soldier.role = role
-	if not _flags.is_empty():
-		soldier.own_flag = _flags[team]
-		soldier.enemy_flag = _flags[1 - team]
-	soldier.bomb = _bomb
-	soldier.position = where + Vector3(0, 0.1, 0)
-	soldier.rotation.y = yaw
-	soldier.died.connect(_on_combatant_died)
-	add_child(soldier)
-	return soldier
-
-
-func _go_live() -> void:
+func net_live() -> void:
 	_phase = Phase.LIVE
 	_timer = round_time
 	_player.frozen = false
@@ -381,6 +594,7 @@ func _go_live() -> void:
 		flag.active = true
 	if _bomb:
 		_bomb.active = true
+		_check_elimination.call_deferred()  # players may have left during the countdown
 	_hud.flash_message("Go !", "", 1.0)
 
 
@@ -392,47 +606,54 @@ func _alive(team: int) -> Array[Node3D]:
 	return alive
 
 
+## Host: someone died. Everyone is told, then what they carried falls.
 func _on_combatant_died(victim: Node3D, attacker: Node3D, headshot: bool) -> void:
-	var killer_name := ""
-	var killer_team := 0
-	var teamkill := false
-	if is_instance_valid(attacker):
-		killer_name = attacker.display_name
-		killer_team = attacker.team
-		teamkill = attacker.team == victim.team
-		if attacker == _player:
-			if teamkill:
-				_kills = maxi(_kills - 1, 0)
-				_hud.flash_message("Tir allié", "Tu as tué %s" % victim.display_name, 2.5, HudScript.TONE_WARNING)
-			else:
-				_kills += 1
-			_hud.set_kills(_kills)
-	_hud.add_kill(killer_name, killer_team, victim.display_name, victim.team, headshot, teamkill, attacker == _player)
-	_count_death(victim, killer_team if killer_name != "" and not teamkill else -1)
-	if attacker == _player and not teamkill:
-		_announce_kill(headshot)
-	_team_rids[victim.team].erase(victim.get_rid())
-	if _bomb:
-		_check_elimination.call_deferred()
-	elif _phase == Phase.LIVE:
-		_respawns.append({"left": respawn_delay, "team": victim.team, "name": victim.display_name,
-			"role": victim.role, "escort": victim.escort != null})
-	if victim == _spectated:
-		_spectate_next.call_deferred()
-
-
-## A death in the round: the flag the victim carried falls where they died,
-## and the killer's team (-1: nobody, or a teamkill) gets the elimination.
-func _count_death(victim: Node3D, killer_team: int) -> void:
+	Net.tell("died", [victim.slot, attacker.slot if is_instance_valid(attacker) else -1, headshot])
 	for flag in _flags:
 		if flag.carrier == victim:
 			flag.drop()
 	if _bomb and _bomb.state == BombScript.State.CARRIED and _bomb.carrier == victim:
 		_bomb.drop()
+	if _bomb:
+		_check_elimination.call_deferred()
+	elif _phase == Phase.LIVE or _phase == Phase.FREEZE:
+		_respawns.append({"left": respawn_delay, "slot": victim.slot})
+
+
+## by: slot of the killer (-1: nobody). The killer's team gets the
+## elimination, except for a teamkill.
+func net_died(slot: int, by: int, headshot: bool) -> void:
+	if not _roster.has(slot):
+		return
+	var victim: Dictionary = _roster[slot]
+	var killer: Dictionary = _roster.get(by, {"name": "", "team": 0 if slot != _my_slot else 1})
+	var teamkill: bool = by >= 0 and killer.team == victim.team
+	var body: Node3D = _bodies.get(slot) if is_instance_valid(_bodies.get(slot)) else null
+	var attacker: Node3D = _bodies.get(by) if is_instance_valid(_bodies.get(by)) else null
+	if body and not Net.is_authority():
+		if body == _player:
+			_player.set_health(0, attacker, headshot)
+		else:
+			body.fall(body.global_position - attacker.global_position if attacker else Vector3.ZERO, headshot)
+	if body:
+		_team_rids[victim.team].erase(body.get_rid())
 	_round_deaths += 1
-	if killer_team >= 0:
-		_round_kills[killer_team] += 1
+	if by >= 0 and not teamkill:
+		_round_kills[killer.team] += 1
 		_hud.set_round_kills(_round_kills[0], _round_kills[1])
+	_hud.add_kill(killer.name, killer.team, victim.name, victim.team, headshot, teamkill, slot == _my_slot or by == _my_slot)
+	if slot == _my_slot:
+		_show_my_death(killer.name, killer.team, teamkill)
+	elif by == _my_slot:
+		if teamkill:
+			_kills = maxi(_kills - 1, 0)
+			_hud.flash_message("Tir allié", "Tu as tué %s" % victim.name, 2.5, HudScript.TONE_WARNING)
+		else:
+			_kills += 1
+			_announce_kill(headshot)
+		_hud.set_kills(_kills)
+	if body != null and body == _spectated:
+		_spectate_next.call_deferred()
 
 
 ## Announcer voice for your eliminations, as in the moba: "Double Kill",
@@ -464,36 +685,42 @@ func _timeout_winner() -> int:
 func _update_respawns(delta: float) -> void:
 	for entry in _respawns:
 		entry.left -= delta
-		if entry.get("player", false):
-			_hud.set_respawn_in(ceili(entry.left))
 	# Everyone waits the same time: the first in is the first out.
 	while not _respawns.is_empty() and _respawns[0].left <= 0.0:
-		_respawn(_respawns.pop_front())
+		_respawn(_respawns.pop_front().slot)
 
 
-## Back in the fight on their own side: the player with full health and ammo,
-## a soldier as a new body with the same name and job.
-func _respawn(entry: Dictionary) -> void:
-	var team: int = entry.team
-	var where := _respawn_spot(team) + Vector3(0, 0.1, 0)
-	var yaw := 0.0 if team == 0 else PI
-	if entry.get("player", false):
-		_player.reset_for_round(where, yaw)
-		_player.collision_layer = 1
-		_last_health = _player.health
+## Host: back in the fight on their own side, a player with full health and
+## ammo, a soldier as a new body with the same name and job (which also takes
+## the place of a player who left).
+func _respawn(slot: int) -> void:
+	var old: Dictionary = _roster[slot]
+	var peer: int = old.peer
+	var job: int = old.job
+	if peer != 0 and Net.online and not Net.players.has(peer):
+		peer = 0
+		job = TEAM_SIZE - 1 - slot % TEAM_SIZE  # the soldiers have the first ranks, the players the first slots
+	_life += 1
+	Net.tell("respawned", [_entry(slot, peer, job, _respawn_spot(old.team), 0.0 if old.team == 0 else PI)])
+	_brief(slot)
+
+
+func net_respawned(entry: Dictionary) -> void:
+	var slot: int = entry.slot
+	_roster[slot] = entry
+	_spawn_body(entry)
+	_team_rids[entry.team].append(_bodies[slot].get_rid())
+	_share_team(slot)
+	if slot == _my_slot:
+		_my_respawn = 0.0
 		_spectated = null
 		_spectator.current = false
 		_hud.set_respawn_in(0)
 		_hud.set_spectating("")
 		return
-	var soldier := _spawn_soldier(team, entry.name, where, yaw, entry.role)
-	if entry.escort:
-		soldier.escort = _player
-	_team_rids[team].append(soldier.get_rid())
-	soldier.set_teammates(_team_rids[team])
-	soldier.active = true
+	_bodies[slot].active = true
 	# Dead with nobody left to watch: this ally is the one to follow.
-	if team == 0 and _spectator.current and not is_instance_valid(_spectated):
+	if entry.team == _player.team and _spectator.current and not is_instance_valid(_spectated):
 		_spectate_next()
 
 
@@ -523,12 +750,23 @@ func _respawn_spot(team: int) -> Vector3:
 	return best
 
 
-## winner: 0 blue, 1 red, -1 draw.
-func _end_round(winner: int, reason: String) -> void:
+## Host. winner: 0 blue, 1 red, -1 draw. In `reason`, "{has}" stands for the
+## one in slot `who` ("Tu as" on their own screen).
+func _end_round(winner: int, reason: String, who := -1) -> void:
+	if _phase != Phase.LIVE:
+		return
 	if winner >= 0:
 		_score[winner] += 1
+	Net.tell("round_ended", [winner, reason, who, _score])
+
+
+func net_round_ended(winner: int, reason: String, who: int, score: Array) -> void:
+	_score = score
+	if who >= 0:
+		reason = reason.replace("{has}", _has(who))
 	_hud.set_round_score(_score[0], _score[1])
 	_player.frozen = true
+	_my_respawn = 0.0
 	_hud.set_respawn_in(0)  # nobody comes back before the next round
 	for soldier in get_tree().get_nodes_in_group("soldiers"):
 		soldier.active = false
@@ -536,19 +774,20 @@ func _end_round(winner: int, reason: String) -> void:
 		flag.active = false
 	if _bomb:
 		_bomb.active = false
-	var title := "Manche nulle" if winner < 0 else ("Manche gagnée" if winner == 0 else "Manche perdue")
+	var mine: int = _player.team
+	var title := "Manche nulle" if winner < 0 else ("Manche gagnée" if winner == mine else "Manche perdue")
 	if _score[0] >= WIN_ROUNDS or _score[1] >= WIN_ROUNDS:
-		var won: bool = _score[0] > _score[1]
+		var won: bool = _score[mine] > _score[1 - mine]
 		_phase = Phase.MATCH_END
 		_timer = 8.0
 		_save_match(won)
 		Sfx.play("wave_clear" if won else "game_over")
 		_hud.show_message("Victoire" if won else "Défaite", "%s. Score final %d à %d, %d éliminations pour toi" % [
-			reason, _score[0], _score[1], _kills], HudScript.TONE_BLUE if won else HudScript.TONE_RED)
+			reason, _score[0], _score[1], _kills], winner)
 		return
 	_phase = Phase.ROUND_END
 	_timer = round_end_time
-	Sfx.play("wave_clear" if winner == 0 else "game_over")
+	Sfx.play("wave_clear" if winner == mine else "game_over")
 	_hud.show_message(title, reason, winner)
 
 
@@ -560,9 +799,13 @@ func _spawn_flags() -> void:
 		flag.team = team
 		flag.color = BLUE_COLOR if team == 0 else RED_COLOR
 		flag.position = _level.flag_bases[team]
-		flag.taken.connect(_on_flag_taken)
-		flag.dropped.connect(_on_flag_dropped)
-		flag.returned.connect(_on_flag_returned)
+		flag.mirror = not Net.is_authority()
+		flag.taken.connect(func(_flag: Node3D, carrier: Node3D) -> void:
+			Net.tell("flag_taken", [team, carrier.slot]))
+		flag.dropped.connect(func(_flag: Node3D, carrier_slot: int) -> void:
+			Net.tell("flag_dropped", [team, carrier_slot, flag.spot]))
+		flag.returned.connect(func(_flag: Node3D, by: Node3D) -> void:
+			Net.tell("flag_returned", [team, by.slot if by else -1]))
 		flag.captured.connect(_on_flag_captured)
 		add_child(flag)
 		_flags.append(flag)
@@ -571,44 +814,60 @@ func _spawn_flags() -> void:
 
 
 ## Start of a feed line: "Tu as" for you, "Rouge 2 a" for anybody else.
-func _has(who: String) -> String:
-	return "Tu as" if who == _player.display_name else "%s a" % who
+func _has(slot: int) -> String:
+	return "Tu as" if slot == _my_slot else "%s a" % _roster[slot].name
 
 
-func _flag_name(flag: Node3D) -> String:
-	return "drapeau bleu" if flag.team == 0 else "drapeau rouge"
+func _flag_name(team: int) -> String:
+	return "drapeau %s" % TEAM_ADJECTIVES[team]
 
 
-func _on_flag_taken(flag: Node3D, carrier: Node3D) -> void:
-	_hud.add_event("%s pris le %s" % [_has(carrier.display_name), _flag_name(flag)], carrier.team, carrier == _player)
-	if carrier == _player:
-		_hud.flash_message("Drapeau rouge pris", "Ramène-le à ta base", 2.5, HudScript.TONE_BLUE)
+## The body of a client that follows what the host says, or null.
+func _mirrored_body(slot: int) -> Node3D:
+	return _bodies[slot] if not Net.is_authority() and is_instance_valid(_bodies.get(slot)) else null
+
+
+func net_flag_taken(team: int, slot: int) -> void:
+	var body := _mirrored_body(slot)
+	if body:
+		_flags[team].give_to(body)
+	_hud.add_event("%s pris le %s" % [_has(slot), _flag_name(team)], 1 - team, slot == _my_slot)
+	if slot == _my_slot:
+		_hud.flash_message("Drapeau %s pris" % TEAM_ADJECTIVES[team], "Ramène-le à ta base", 2.5, _player.team)
 		Sfx.play("flag_taken")
-	elif flag.team == 0:
-		_hud.flash_message("Drapeau bleu volé", "%s l'emporte vers sa base" % carrier.display_name, 2.5, HudScript.TONE_RED)
+	elif team == _player.team:
+		_hud.flash_message("Drapeau %s volé" % TEAM_ADJECTIVES[team], "%s l'emporte vers sa base" % _roster[slot].name, 2.5, 1 - team)
 		Sfx.play("flag_alarm")
 	else:
 		Sfx.play("flag_taken")
 
 
-func _on_flag_dropped(flag: Node3D, carrier_name: String) -> void:
-	_hud.add_event("%s lâché le %s" % [_has(carrier_name), _flag_name(flag)], 1 - flag.team, carrier_name == _player.display_name)
+func net_flag_dropped(team: int, slot: int, where: Vector3) -> void:
+	if not Net.is_authority():
+		_flags[team].put_down(where)
+	_hud.add_event("%s lâché le %s" % [_has(slot), _flag_name(team)], 1 - team, slot == _my_slot)
 
 
-func _on_flag_returned(flag: Node3D, by: Node3D) -> void:
-	if by != null:
-		_hud.add_event("%s renvoyé le %s à sa base" % [_has(by.display_name), _flag_name(flag)], flag.team, by == _player)
+## slot: who sent it home (-1: by itself).
+func net_flag_returned(team: int, slot: int) -> void:
+	if not Net.is_authority():
+		_flags[team].reset()
+	if slot >= 0:
+		_hud.add_event("%s renvoyé le %s à sa base" % [_has(slot), _flag_name(team)], team, slot == _my_slot)
 	else:
-		_hud.add_event("Le %s est revenu à sa base" % _flag_name(flag), flag.team)
+		_hud.add_event("Le %s est revenu à sa base" % _flag_name(team), team)
 	Sfx.play("flag_return")
 
 
 func _on_flag_captured(flag: Node3D, carrier: Node3D) -> void:
 	if _phase != Phase.LIVE:
 		return
-	var what := "%s capturé le %s" % [_has(carrier.display_name), _flag_name(flag)]
-	_hud.add_event(what, carrier.team, carrier == _player)
-	_end_round(carrier.team, what)
+	Net.tell("flag_captured", [flag.team, carrier.slot])
+	_end_round(carrier.team, "{has} capturé le %s" % _flag_name(flag.team), carrier.slot)
+
+
+func net_flag_captured(team: int, slot: int) -> void:
+	_hud.add_event("%s capturé le %s" % [_has(slot), _flag_name(team)], 1 - team, slot == _my_slot)
 
 
 ## Where each flag is (under the score), and what to do with the one you carry.
@@ -626,67 +885,87 @@ func _update_flag_hud() -> void:
 		_hud.set_flag_status(flag.team, flag.state, status, progress)
 	if not carrying:
 		_hud.set_carrying("")
-	elif _flags[0].is_home():
-		_hud.set_carrying("Ramène le drapeau rouge sur ta base")
+	elif _flags[_player.team].is_home():
+		_hud.set_carrying("Ramène le %s sur ta base" % _flag_name(1 - _player.team))
 	else:
-		_hud.set_carrying("Ton équipe doit d'abord récupérer le drapeau bleu")
+		_hud.set_carrying("Ton équipe doit d'abord récupérer le %s" % _flag_name(_player.team))
 
 
 # --- Bomb ---------------------------------------------------------------------
 
 func _spawn_bomb() -> void:
 	_bomb = BombScript.new()
-	_bomb.picked_up.connect(_on_bomb_picked_up)
-	_bomb.dropped.connect(_on_bomb_dropped)
-	_bomb.planted.connect(_on_bomb_planted)
+	_bomb.mirror = not Net.is_authority()
+	_bomb.picked_up.connect(func(_node: Node3D, carrier: Node3D) -> void:
+		Net.tell("bomb_picked_up", [carrier.slot]))
+	_bomb.dropped.connect(func(_node: Node3D, carrier_slot: int) -> void:
+		Net.tell("bomb_dropped", [carrier_slot, _bomb.spot]))
+	_bomb.planted.connect(func(_node: Node3D, by: Node3D, site: int) -> void:
+		Net.tell("bomb_planted", [by.slot, site, _bomb.spot]))
 	_bomb.defused.connect(_on_bomb_defused)
 	_bomb.exploded.connect(_on_bomb_exploded)
 	add_child(_bomb)
 
 
-func _on_bomb_picked_up(_bomb_node: Node3D, carrier: Node3D) -> void:
-	_player.set_carrying_bomb(carrier == _player)
-	_hud.add_event("%s ramassé la bombe" % _has(carrier.display_name), carrier.team, carrier == _player, "bomb")
-	if carrier == _player:
+func net_bomb_picked_up(slot: int) -> void:
+	var body := _mirrored_body(slot)
+	if body:
+		_bomb.give_to(body)
+	var team: int = _roster[slot].team
+	_player.set_carrying_bomb(slot == _my_slot)
+	_hud.add_event("%s ramassé la bombe" % _has(slot), team, slot == _my_slot, "bomb")
+	if slot == _my_slot:
 		_hud.flash_message("Tu as la bombe", "Prends-la en main (6) et pose-la sur le site A ou B", 2.5, HudScript.TONE_WARNING)
-	if carrier.team == 0:
+	if team == _player.team:
 		Sfx.play("bomb_pickup")
 
 
-func _on_bomb_dropped(bomb: Node3D, carrier_name: String) -> void:
+func net_bomb_dropped(slot: int, where: Vector3) -> void:
+	if not Net.is_authority():
+		_bomb.put_down(where)
 	_player.set_carrying_bomb(false)
-	_hud.add_event("%s lâché la bombe" % _has(carrier_name), bomb.attackers, carrier_name == _player.display_name, "bomb")
+	_hud.add_event("%s lâché la bombe" % _has(slot), _roster[slot].team, slot == _my_slot, "bomb")
 
 
-func _on_bomb_planted(bomb: Node3D, by: Node3D, site: int) -> void:
+func net_bomb_planted(slot: int, site: int, where: Vector3) -> void:
+	if not Net.is_authority():
+		_bomb.arm(where)
 	_player.set_carrying_bomb(false)
 	var letter: String = BombScript.SITE_NAMES[site]
-	_hud.add_event("%s posé la bombe sur %s" % [_has(by.display_name), letter], by.team, by == _player, "bomb")
+	_hud.add_event("%s posé la bombe sur %s" % [_has(slot), letter], _roster[slot].team, slot == _my_slot, "bomb")
 	var detail := "Site %s, explosion dans %d s" % [letter, roundi(BombScript.FUSE_TIME)]
-	if bomb.attackers == 0:
-		_hud.flash_message("Bombe posée", detail + ". Défends-la", 3.0, HudScript.TONE_BLUE)
-	else:
-		_hud.flash_message("Bombe posée", detail + ". Désamorce-la (E)", 3.0, HudScript.TONE_RED)
+	detail += ". Défends-la" if _bomb.attackers == _player.team else ". Désamorce-la (E)"
+	_hud.flash_message("Bombe posée", detail, 3.0, _bomb.attackers)
 	Sfx.play("bomb_planted")
 
 
-func _on_bomb_defused(_bomb_node: Node3D, by: Node3D) -> void:
+func _on_bomb_defused(_node: Node3D, by: Node3D) -> void:
 	if _phase != Phase.LIVE:
 		return
-	var what := "%s désamorcé la bombe" % _has(by.display_name)
-	_hud.add_event(what, by.team, by == _player, "bomb")
-	_end_round(by.team, what)
+	Net.tell("bomb_defused", [by.slot])
+	_end_round(by.team, "{has} désamorcé la bombe", by.slot)
+
+
+func net_bomb_defused(slot: int) -> void:
+	if not Net.is_authority():
+		_bomb.disarm()
+	_hud.add_event("%s désamorcé la bombe" % _has(slot), _roster[slot].team, slot == _my_slot, "bomb")
 
 
 func _on_bomb_exploded(bomb: Node3D) -> void:
-	if _phase == Phase.LIVE:
-		_end_round(bomb.attackers, "La bombe a explosé")
+	Net.tell_others("bomb_exploded")
+	_end_round(bomb.attackers, "La bombe a explosé")
+
+
+## On the clients only (the host's bomb has just exploded by itself).
+func net_bomb_exploded() -> void:
+	_bomb.burst()
 
 
 ## After a death in bomb mode: a team with nobody left loses the round,
 ## except the attackers once the bomb is planted (it can still go off).
 func _check_elimination() -> void:
-	if _phase != Phase.LIVE or _bomb == null:
+	if not Net.is_authority() or _phase != Phase.LIVE or _bomb == null:
 		return
 	var attackers: int = _bomb.attackers
 	var defenders := 1 - attackers
@@ -754,7 +1033,8 @@ func _mark_seen_by_player(delta: float) -> void:
 	var camera: Camera3D = _player.camera
 	var eye := camera.global_position
 	var now := Time.get_ticks_msec() / 1000.0
-	for enemy in _alive(1):
+	_seen = 0
+	for enemy in _alive(1 - _player.team):
 		var point: Vector3 = enemy.aim_point()
 		if camera.is_position_behind(point) or eye.distance_to(point) > 60.0:
 			continue
@@ -763,6 +1043,233 @@ func _mark_seen_by_player(delta: float) -> void:
 		var hit := get_world_3d().direct_space_state.intersect_ray(query)
 		if hit.is_empty() or hit.collider == enemy:
 			enemy.spotted_until = now + 1.5
+			_seen |= 1 << enemy.slot
+
+
+# --- Network ------------------------------------------------------------------
+
+## Host: the players on other machines who are alive.
+func _living_puppets() -> Array[Node3D]:
+	var found: Array[Node3D] = []
+	for slot: int in _bodies:
+		if _roster[slot].peer > 1 and is_instance_valid(_bodies[slot]) and _bodies[slot].is_alive():
+			found.append(_bodies[slot])
+	return found
+
+
+func _puppet_of(peer: int) -> Node3D:
+	for body in _living_puppets():
+		if body.peer == peer:
+			return body
+	return null
+
+
+## Many times a second: a client sends what it does, the host where everyone is.
+func _synchronize(delta: float) -> void:
+	_frame += 1
+	if not Net.hosting:
+		for i in _crates.size():
+			_crates[i].transform = _crates[i].transform.interpolate_with(_crate_spots[i], minf(delta * 12.0, 1.0))
+		if _frame % SEND_EVERY == 0 and _my_slot >= 0 and _player.is_alive():
+			var flags := (PuppetScript.CROUCHED if _player.crouched else 0) | (PuppetScript.USING if _using else 0)
+			Net.send_state(_roster[_my_slot].life, _player.global_position, _player.rotation.y, _player.camera.rotation.x,
+				flags, PlayerScript.ORDER.find(_player.current), _seen)
+		return
+	if _frame % SEND_EVERY == 0:
+		_send_snapshot()
+	if _frame % CRATES_EVERY == 0:
+		_send_crates()
+
+
+func _send_snapshot() -> void:
+	var now := Net.now()
+	var worker := -1
+	var progress := 0.0
+	var fuse := 0.0
+	if _bomb:
+		worker = _bomb.worker.slot if is_instance_valid(_bomb.worker) else -1
+		progress = _bomb.progress
+		fuse = _bomb.fuse_left
+	var bodies := PackedFloat32Array()
+	for slot: int in _bodies:
+		var body: Node3D = _bodies[slot] if is_instance_valid(_bodies[slot]) else null
+		if body == null or not body.is_alive():
+			continue
+		var pitch := 0.0
+		var crouched := false
+		if body.human:
+			pitch = body.camera.rotation.x if body == _player else body.pitch
+			crouched = body.crouched
+		var weapon: String = body.current if body.human else body.weapon
+		bodies.append_array([slot, body.global_position.x, body.global_position.y, body.global_position.z,
+			body.rotation.y, pitch, (PuppetScript.CROUCHED if crouched else 0) | (PuppetScript.SPOTTED if body.spotted_until > now else 0),
+			PlayerScript.ORDER.find(weapon), body.health])
+	var grenades := PackedFloat32Array()
+	for grenade: Node3D in get_tree().get_nodes_in_group("grenades"):
+		if not grenade.is_queued_for_deletion():
+			# Ids small enough to be exact in 32 bits.
+			grenades.append_array([grenade.get_instance_id() % 1000003, grenade.global_position.x, grenade.global_position.y, grenade.global_position.z])
+	Net.send_snapshot(PackedFloat32Array([_round, _phase, _timer, worker, progress, fuse]), bodies, grenades)
+
+
+## Client: where everyone is, on the host's machine.
+func net_snapshot(time: float, header: PackedFloat32Array, bodies: PackedFloat32Array, grenades: PackedFloat32Array) -> void:
+	if header.size() != 6 or int(header[0]) != _round:
+		return  # sent before the round that has just started here
+	if int(header[1]) == _phase and absf(_timer - header[2]) > 0.15:
+		_timer = header[2]
+	if _bomb:
+		var worker: Variant = _bodies.get(int(header[3]))
+		_bomb.worker = worker if is_instance_valid(worker) and worker.is_alive() else null
+		_bomb.progress = header[4]
+		if _bomb.state == BombScript.State.PLANTED:
+			_bomb.fuse_left = header[5]
+	var now := Net.now()
+	for i in range(0, bodies.size() - 8, 9):
+		var body: Variant = _bodies.get(int(bodies[i]))
+		if not is_instance_valid(body) or not body.is_alive():
+			continue
+		var flags := int(bodies[i + 6])
+		if flags & PuppetScript.SPOTTED:
+			body.spotted_until = maxf(body.spotted_until, now + 0.3)
+		if body == _player:
+			continue
+		body.follow(time, Vector3(bodies[i + 1], bodies[i + 2], bodies[i + 3]), bodies[i + 4], bodies[i + 5], flags, int(bodies[i + 7]))
+		body.health = maxi(int(bodies[i + 8]), 1)  # dying is an event of its own
+	var flying := {}
+	for i in range(0, grenades.size() - 3, 4):
+		var id := int(grenades[i])
+		var at := Vector3(grenades[i + 1], grenades[i + 2], grenades[i + 3])
+		flying[id] = true
+		if not _shown_grenades.has(id):
+			var shown := Models.build_grenade()
+			add_child(shown)
+			shown.global_position = at
+			_shown_grenades[id] = shown
+		else:
+			var tween := create_tween()
+			tween.tween_property(_shown_grenades[id], "global_position", at, SEND_EVERY / 60.0)
+	for id: int in _shown_grenades.keys():
+		if not flying.has(id):
+			_shown_grenades[id].queue_free()
+			_shown_grenades.erase(id)
+
+
+## Host: the crates that moved since the clients last heard of them.
+func _send_crates() -> void:
+	var all := _crate_spots.size() != _crates.size()
+	if all:
+		_crate_spots.resize(_crates.size())
+	var moved := []
+	for i in _crates.size():
+		var spot := _crates[i].transform
+		if all or spot.origin.distance_to(_crate_spots[i].origin) > 0.01 \
+				or spot.basis.get_rotation_quaternion().angle_to(_crate_spots[i].basis.get_rotation_quaternion()) > 0.01:
+			_crate_spots[i] = spot
+			moved.append_array([i, spot])
+	if not moved.is_empty():
+		Net.tell_others("crates", [moved])
+
+
+func net_crates(moved: Array) -> void:
+	for i in range(0, moved.size() - 1, 2):
+		if moved[i] < _crate_spots.size():
+			_crate_spots[moved[i]] = moved[i + 1]
+
+
+## Host: what a client does.
+func net_state(peer: int, time: float, life: int, at: Vector3, yaw: float, pitch: float, flags: int, weapon: int, seen: int) -> void:
+	var body := _puppet_of(peer)
+	if body == null or body.life != life:
+		return
+	body.follow(time, at, yaw, pitch, flags, weapon)
+	var until := Net.now() + 0.3
+	for slot: int in _bodies:
+		if seen & (1 << slot) and is_instance_valid(_bodies[slot]) and _bodies[slot].team != body.team:
+			_bodies[slot].spotted_until = maxf(_bodies[slot].spotted_until, until)
+
+
+func net_client_shot(peer: int, weapon: int, from: Vector3, velocity: Vector3) -> void:
+	var body := _puppet_of(peer)
+	if body == null or _phase != Phase.LIVE or weapon < 0 or weapon >= PlayerScript.ORDER.size() \
+			or velocity.length() > 400.0 or from.distance_to(body.global_position) > 5.0:
+		return
+	var kind: String = PlayerScript.ORDER[weapon]
+	if kind == "grenade":
+		if body.grenades <= 0:
+			return
+		body.grenades -= 1
+		GrenadeScript.throw(body, from, velocity.limit_length(PlayerScript.THROW_SPEED + 10.0))
+	elif PlayerScript.WEAPONS[kind].has("damage"):
+		# Each shot can be followed by one hit (see net_client_hit).
+		var damage: int = PlayerScript.WEAPONS[kind].damage
+		body.shots[damage] = body.shots.get(damage, 0) + 1
+	net_shot(body.slot, weapon, from, velocity)
+	Net.send_shot(body.slot, weapon, from, velocity, peer)
+
+
+func net_client_hit(peer: int, slot: int, damage: int, headshot: bool, direction: Vector3) -> void:
+	var attacker := _puppet_of(peer)
+	var body: Node3D = _bodies.get(slot) if is_instance_valid(_bodies.get(slot)) else null
+	if attacker == null or body == null or body == attacker or not body.is_alive() or attacker.shots.get(damage, 0) <= 0:
+		return
+	attacker.shots[damage] -= 1
+	if body == _player:
+		_player.take_damage(damage, attacker, headshot)
+	else:
+		body.take_damage(damage, headshot, direction, attacker)
+
+
+## Someone on another machine shoots: seen and heard here, without harm.
+func net_shot(slot: int, weapon: int, from: Vector3, velocity: Vector3) -> void:
+	var body: Variant = _bodies.get(slot)
+	if not is_instance_valid(body) or body == _player or weapon < 0 or weapon >= PlayerScript.ORDER.size():
+		return
+	var stats: Dictionary = PlayerScript.WEAPONS[PlayerScript.ORDER[weapon]]
+	if not stats.has("speed"):
+		if stats.has("throw"):
+			body.show_throw()
+		Sfx.play_at("knife_swing", from)
+		return
+	var projectile: Node3D = ProjectileScript.new()
+	projectile.harmless = true
+	projectile.shooter = body
+	projectile.gravity_scale = stats.gravity if body.human else 0.0
+	projectile.velocity = velocity
+	add_child(projectile)
+	projectile.global_position = from
+	Sfx.play_at(stats.sound, from)
+
+
+func net_health(health: int) -> void:
+	if health > 0:
+		_player.set_health(health)
+
+
+func net_hit_marker(headshot: bool, killed: bool) -> void:
+	_player.notify_hit(headshot, killed)
+
+
+func net_grenade_exploded(at: Vector3) -> void:
+	Sfx.play_at("explosion", at, 1.35)
+	Explosion.fireball(self, at + Vector3(0, 0.3, 0), 0.5)
+
+
+## Host: a player is gone. Their body falls; an AI soldier takes their place
+## when they would have come back.
+func _on_player_left(peer: int) -> void:
+	if _phase == Phase.MENU:
+		return
+	for slot: int in _roster:
+		if _roster[slot].peer == peer:
+			Net.tell("player_left", [slot])
+	var body := _puppet_of(peer)
+	if body:
+		body.take_damage(1000)
+
+
+func net_player_left(slot: int) -> void:
+	_hud.add_event("%s a quitté la partie" % _roster[slot].name, _roster[slot].team, false, "kill")
 
 
 # --- Statistics ---------------------------------------------------------------
@@ -781,13 +1288,19 @@ func _save_match(won: bool) -> void:
 
 ## A new match in the same mode.
 func _restart() -> void:
+	if Net.hosting:
+		Net.start_match(mode, map)
+		return
 	_next_mode = mode
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
 
-## Back to the start screen, to pick the mode again.
+## Back to the start screen, to pick the mode and the map again.
 func _change_mode() -> void:
+	if Net.hosting:
+		Net.to_lobby()
+		return
 	_next_mode = ""
 	get_tree().paused = false
 	get_tree().reload_current_scene()
@@ -934,7 +1447,7 @@ func _spawn_crates() -> void:
 		var hue := rng.randf()
 		for offset: Vector3 in layout:
 			var color := Color.from_hsv(fmod(hue + rng.randf_range(-0.06, 0.06) + 1.0, 1.0), 0.6, 0.75)
-			_make_box(Vector3.ONE, spot + offset, color, true)
+			_crates.append(_make_box(Vector3.ONE, spot + offset, color, true))
 
 
 func _make_box(size: Vector3, pos: Vector3, color: Color, dynamic := false) -> PhysicsBody3D:
@@ -970,6 +1483,8 @@ func _spawn_player() -> void:
 	_player.position = _level.player_start + Vector3(0, 0.1, 0)
 	_player.health_changed.connect(_on_player_health_changed)
 	_player.died.connect(_on_player_died)
+	_player.fired.connect(func(kind: String, from: Vector3, velocity: Vector3) -> void:
+		Net.send_shot(_player.slot, PlayerScript.ORDER.find(kind), from, velocity))
 	_player.ammo_changed.connect(_hud.set_ammo)
 	_player.hit_landed.connect(_hud.show_hit)
 	_player.weapon_changed.connect(_hud.set_weapon)
@@ -996,30 +1511,27 @@ func _on_player_health_changed(current: int, maximum: int) -> void:
 
 
 func _on_player_died() -> void:
+	if Net.is_authority():
+		_on_combatant_died(_player, _player.killed_by, _player.killed_by_headshot)
+
+
+## You died: who did it, and until you are back, you watch your allies.
+func _show_my_death(killer_name: String, killer_team: int, teamkill: bool) -> void:
 	_player.collision_layer = 0  # the body no longer stops shots or soldiers
-	var killer: Node3D = _player.killed_by
-	var killer_name: String = killer.display_name if is_instance_valid(killer) else ""
-	var killer_team: int = killer.team if is_instance_valid(killer) else 1
-	var teamkill: bool = is_instance_valid(killer) and killer.team == 0
-	_hud.add_kill(killer_name, killer_team, _player.display_name, 0, false, teamkill, true)
 	if teamkill:
 		_hud.flash_message("Tu es mort", "Tir allié de %s" % killer_name, 2.0, HudScript.TONE_WARNING)
 	elif killer_name != "":
-		_hud.flash_message("Tu es mort", "Tué par %s" % killer_name, 2.0, HudScript.TONE_RED)
+		_hud.flash_message("Tu es mort", "Tué par %s" % killer_name, 2.0, killer_team)
 	else:
 		_hud.flash_message("Tu es mort", "", 2.0, HudScript.TONE_RED)
-	_count_death(_player, killer_team if killer_name != "" and not teamkill else -1)
 	Sfx.announce("announce_you_died")
 	# Dying breaks the streak: the next elimination counts as the first again.
 	_streak = 0
 	_last_kill_time = -100.0
 	_player.busy = false
-	if _bomb:
-		_check_elimination.call_deferred()
-	elif _phase == Phase.LIVE:
-		_respawns.append({"left": respawn_delay, "team": 0, "player": true})
+	if _bomb == null and _phase == Phase.LIVE:
+		_my_respawn = respawn_delay
 		_hud.set_respawn_in(ceili(respawn_delay))
-	# Until you are back (or until the next round), you watch your allies.
 	if _phase != Phase.LIVE or respawn_delay > 0.0 or _bomb:
 		_spectate_next()
 
@@ -1029,7 +1541,7 @@ func _on_player_died() -> void:
 func _spectate_next() -> void:
 	if _player.is_alive():
 		return
-	var allies := _alive(0)
+	var allies := _alive(_player.team)
 	if allies.is_empty():
 		_spectated = null
 		_spectator.current = true  # keep looking from where we were

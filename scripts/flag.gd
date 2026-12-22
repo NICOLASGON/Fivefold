@@ -7,7 +7,8 @@ extends Node3D
 ## Set team, color and position (the base) before adding it to the tree, then rival.
 
 signal taken(flag: Node3D, carrier: Node3D)
-signal dropped(flag: Node3D, carrier_name: String)
+## carrier_slot: place in the match of the one who dropped it.
+signal dropped(flag: Node3D, carrier_slot: int)
 ## by is null when the flag went home by itself.
 signal returned(flag: Node3D, by: Node3D)
 signal captured(flag: Node3D, carrier: Node3D)
@@ -60,6 +61,8 @@ var color := Color(0.2, 0.45, 0.95)
 var rival: Node3D
 ## Flags can only be taken, returned and captured while a round is live.
 var active := false
+## Shown from the host's game: only moves on their word (see main.gd).
+var mirror := false
 var state := State.HOME
 var carrier: Node3D
 ## Seconds before a dropped flag goes home by itself.
@@ -69,7 +72,7 @@ var home := Vector3.ZERO
 var spot := Vector3.ZERO
 
 var _banner: Node3D
-var _carrier_name := ""
+var _carrier_slot := -1
 
 
 func _ready() -> void:
@@ -96,6 +99,12 @@ func reset() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if mirror:
+		if state == State.CARRIED and _carrier_alive():
+			_follow_carrier()
+		elif state == State.DROPPED and active:
+			return_left = maxf(return_left - delta, 0.0)
+		return
 	match state:
 		State.CARRIED:
 			if not _carrier_alive():
@@ -153,13 +162,17 @@ func _check_touch() -> void:
 
 
 func _take(body: Node3D) -> void:
+	give_to(body)
+	taken.emit(self, body)
+
+
+func give_to(body: Node3D) -> void:
 	state = State.CARRIED
 	carrier = body
-	_carrier_name = body.display_name
+	_carrier_slot = body.slot
 	# On your own back your camera does not see it.
 	Models.set_layers(_banner, Models.BODY_LAYER if "camera" in body else 1)
 	_follow_carrier()
-	taken.emit(self, body)
 
 
 ## Strapped to the carrier's back, leaning backwards, cloth trailing behind.
@@ -176,15 +189,19 @@ func drop() -> void:
 		return
 	if is_instance_valid(carrier):
 		spot = carrier.global_position
+	put_down(spot)
+	dropped.emit(self, _carrier_slot)
+
+
+func put_down(at: Vector3) -> void:
 	carrier = null
 	state = State.DROPPED
 	return_left = RETURN_TIME
-	spot = _ground_below(spot)
+	spot = _ground_below(at)
 	_banner.visible = true
 	Models.set_layers(_banner, 1)
 	_banner.global_basis = Basis(Vector3.UP, randf() * TAU) * Basis(Vector3.BACK, -0.12)
 	_banner.global_position = spot
-	dropped.emit(self, _carrier_name)
 
 
 func _return_home(by: Node3D) -> void:

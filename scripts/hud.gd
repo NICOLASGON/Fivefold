@@ -161,6 +161,11 @@ func set_ammo(current: int, reserve: int, reloading: bool) -> void:
 	_canvas.set_ammo(current, reserve, reloading)
 
 
+## Team of the player who wears the visor.
+func set_team(team: int) -> void:
+	_canvas.my_team = team
+
+
 func set_round(number: int) -> void:
 	_canvas.round_number = number
 
