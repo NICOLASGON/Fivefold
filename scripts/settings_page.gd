@@ -19,7 +19,7 @@ func _init() -> void:
 	_switch("Plein écran (F11)", Settings.is_fullscreen, Settings.toggle_fullscreen)
 	_section("Son")
 	_slider("Volume général", &"volume", 0.0, 1.0, 0.05, _percent)
-	_slider("Voix de l'annonceur", &"voice_volume", 0.0, 1.0, 0.05, _percent)
+	_slider("Voix (annonceur, radio)", &"voice_volume", 0.0, 1.0, 0.05, _percent)
 	add_child(Kit.spacer())
 	var reset := Kit.button("Rétablir les réglages d'origine", Settings.reset)
 	add_child(reset)

@@ -100,11 +100,13 @@ const RADIO := {
 	"cover": "Je suis touché, couvrez-moi",
 	"planting": "Je pose la bombe, couvrez-moi",
 	"defusing": "Je désamorce, couvrez-moi",
-	"flag": "J'ai leur drapeau, couvrez-moi",
-	"roger": "Reçu",
+	"flag": "J'ai le drapeau, couvrez-moi",
+	"roger": "Bien reçu",
 }
 ## Those that tell of a place: named in the message and shown on the minimap.
 const RADIO_PLACES := ["enemy", "help", "cover", "planting", "defusing", "flag"]
+## The place at the end of the name of their recordings (see _place_name).
+const PLACE_LINES := {"site A": "a", "site B": "b", "notre base": "ours", "leur base": "theirs"}
 ## Seconds between two messages of a soldier, of the soldiers of a team, and of a player.
 const RADIO_WAIT := 10.0
 const RADIO_TEAM_WAIT := 4.0
@@ -592,6 +594,7 @@ func net_round_started(info: Dictionary) -> void:
 	_phase = Phase.FREEZE
 	_timer = freeze_time
 	_countdown_shown = -1
+	Sfx.hush_radio()
 	for node in get_tree().get_nodes_in_group("soldiers"):
 		node.queue_free()
 	for node in get_tree().get_nodes_in_group("corpses"):
@@ -1782,13 +1785,14 @@ func net_radio(slot: int, what: String, spot: Vector3) -> void:
 	if not _roster.has(slot) or _roster[slot].team != _player.team or not RADIO.has(what):
 		return
 	var text: String = RADIO[what]
+	var place := ""
 	if RADIO_PLACES.has(what):
-		var place := _place_name(spot)
+		place = _place_name(spot)
 		if place != "":
 			text += " (%s)" % place
 		_minimap.ping(spot, what == "enemy")
 	_hud.add_radio("Toi" if slot == _my_slot else _roster[slot].name, text, _player.team)
-	Sfx.play("radio", randf_range(0.95, 1.05))
+	Sfx.speak(slot % TEAM_SIZE, what, PLACE_LINES.get(place, ""))
 
 
 ## The objective close to that place, or "".

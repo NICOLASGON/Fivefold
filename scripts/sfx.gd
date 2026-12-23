@@ -63,7 +63,18 @@ const VOICES := ["announce_first_blood", "announce_elimination", "announce_doubl
 	"announce_headshot"]
 const VOICE_VOLUME := -3.0
 
+## Radio messages: assets/sfx/radio/<voice>_<message>[_<place>].ogg (made by
+## tools/voices/build_radio.py). A soldier always has the same voice, by place in
+## the team: who speaks, and how high.
+const RADIO_CAST := [["pierre", 1.0], ["jessica", 1.0], ["pierre", 0.92], ["jessica", 1.07], ["pierre", 1.07]]
+const RADIO_VOLUME := -3.0
+## One speaks at a time: the others wait their turn, but not longer than this (seconds).
+const RADIO_PATIENCE := 4.0
+
 var _players := {}
+var _radio_player: AudioStreamPlayer
+var _radio_queue: Array[Dictionary] = []
+var _radio_lines := {}
 var _voices := {}
 var _voice_player: AudioStreamPlayer
 var _rng := RandomNumberGenerator.new()
@@ -127,6 +138,11 @@ func _ready() -> void:
 	_voice_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	_voice_player.volume_db = VOICE_VOLUME
 	add_child(_voice_player)
+	_radio_player = AudioStreamPlayer.new()
+	_radio_player.bus = Settings.VOICE_BUS
+	_radio_player.volume_db = RADIO_VOLUME
+	_radio_player.finished.connect(_next_on_radio)
+	add_child(_radio_player)
 	for voice: String in VOICES:
 		var stream := _load_sound(voice + "_1")
 		if stream:
@@ -146,6 +162,41 @@ func announce(voice: StringName) -> void:
 	if stream:
 		_voice_player.stream = stream
 		_voice_player.play()
+
+
+## The teammate at `rank` (0 to 4) in the team says `what` (see RADIO in main.gd),
+## about `place` ("a", "b", "ours", "theirs", or "" for none).
+func speak(rank: int, what: String, place := "") -> void:
+	var part: Array = RADIO_CAST[posmod(rank, RADIO_CAST.size())]
+	var line: AudioStream = null
+	for name: String in ["%s_%s_%s" % [part[0], what, place], "%s_%s" % [part[0], what]]:
+		if not _radio_lines.has(name):
+			_radio_lines[name] = _load_sound("radio/" + name)
+		line = _radio_lines[name]
+		if line:
+			break
+	_radio_queue.append({"line": line, "pitch": part[1], "since": Time.get_ticks_msec()})
+	if not _radio_player.playing:
+		_next_on_radio()
+
+
+## Nothing more to hear from the last round.
+func hush_radio() -> void:
+	_radio_queue.clear()
+	_radio_player.stop()
+
+
+func _next_on_radio() -> void:
+	while not _radio_queue.is_empty():
+		var next: Dictionary = _radio_queue.pop_front()
+		if Time.get_ticks_msec() - next.since > RADIO_PATIENCE * 1000.0:
+			continue
+		play("radio", randf_range(0.95, 1.05))
+		if next.line:
+			_radio_player.stream = next.line
+			_radio_player.pitch_scale = next.pitch
+			_radio_player.play()
+			return
 
 
 ## The imported resource, or the file itself when the project was never

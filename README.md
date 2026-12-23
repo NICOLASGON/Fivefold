@@ -253,7 +253,9 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   - « Zone dégagée » et « Bien joué » s'adressent surtout aux autres joueurs.
 
   Les soldats IA parlent aussi : ennemi repéré, demande de couverture (blessés avec la bombe ou le drapeau, pose,
-  désamorçage, drapeau pris), et « Reçu » à tes ordres. Le lieu s'affiche quelques secondes sur la minicarte.
+  désamorçage, drapeau pris), et « Bien reçu » à tes ordres. Le lieu s'affiche quelques secondes sur la minicarte.
+  Chaque message est dit en français, avec le son d'un poste de radio (volume « Voix » des réglages). Deux voix, une d'homme et une de femme,
+  plus ou moins graves : chaque place de l'équipe garde la sienne. Un seul message à la fois, les autres attendent leur tour.
 - Tableau des scores (Tab maintenu, et à la fin du match) : éliminations et morts de chacun depuis le début du match,
   qui est mort, et qui porte le drapeau ou la bombe.
 - Le premier à 5 manches gagne le match ; retour à l'écran de départ après 8 s.
@@ -365,6 +367,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   `blender --background --factory-startup --python tools/weapons/build_arsenal.py -- guns`.
 - `scripts/gait.gd` — démarche des soldats : pas chassés, course, recul, marche accroupie, saut (chaque pied vise un point au sol).
 - `scripts/soldier_body.gd` — corps des soldats : maillages et textures Blender (`assets/characters`) posés sur les pivots animés.
+- `tools/voices/build_radio.py` — fabrique les voix de la radio (`assets/sfx/radio`) avec la synthèse vocale Piper.
 - `tools/characters/` — source Blender du soldat (`soldier.blend`) et script qui le modélise, cuit ses textures et l'exporte :
   `blender --background --factory-startup --python tools/characters/build_soldier.py` (réécrit aussi `soldier.blend`).
 - `scripts/corpse.gd` — corps des soldats : chute dans le sens du tir, en pivotant pour finir à plat sur le dos ou sur le ventre,

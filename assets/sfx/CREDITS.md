@@ -36,3 +36,15 @@ Tous ont été convertis en WAV mono (les jingles restent en stéréo), coupés 
 | `bomb_defuse_1` à `bomb_defuse_3` | outils, pendant le désamorçage | **qubodup**, https://opengameart.org/content/7-mechanical-clicks-and-buzzes | CC0 |
 | `bomb_defuse_4`, `bomb_defuse_5` | outils, pendant le désamorçage | **BMacZero**, https://opengameart.org/content/mechanical-sounds | CC0 |
 | `round_won_1`, `round_lost_1` | manche ou match gagné, perdu (0,35 s de silence en tête, pour laisser passer le signal de la bombe) | **MintoDog**, https://opengameart.org/content/sci-fi-puzzle-jingle-result | CC0 |
+
+# Voix de la radio
+
+Les messages radio en français (`radio/*.ogg`) sont dits par une synthèse vocale, **Piper**
+(https://github.com/OHF-Voice/piper1-gpl), avec la voix `fr_FR-upmc-medium`
+(https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR/upmc/medium), tirée des enregistrements
+**UPMC Pierre** (https://github.com/marytts/upmc-pierre-data) et **UPMC Jessica**
+(https://github.com/marytts/upmc-jessica-data), publiés sous licence **CC-BY-SA 4.0**
+(https://creativecommons.org/licenses/by-sa/4.0/). Crédit obligatoire ; ces fichiers restent sous CC-BY-SA 4.0.
+
+`tools/voices/build_radio.py` les fabrique : la phrase, puis le son d'un poste de radio (bande étroite,
+compression, légère saturation).
