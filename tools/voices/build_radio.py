@@ -1,45 +1,29 @@
-"""Makes the voices of the radio messages: French speech synthesis (Piper),
-then the sound of a radio (ffmpeg).
+"""Makes the voices of the radio messages: shouted lines of Kenney's Voiceover Pack
+(CC0), then the sound of a radio (ffmpeg), and its static.
 
-    uv venv /tmp/piper && uv pip install -p /tmp/piper/bin/python piper-tts soundfile
-    /tmp/piper/bin/python tools/voices/build_radio.py MODEL.onnx [OUT [VOICE]]
+    uv venv /tmp/radio && uv pip install -p /tmp/radio/bin/python numpy soundfile
+    /tmp/radio/bin/python tools/voices/build_radio.py PACK [OUT]
 
-MODEL.onnx (and its .onnx.json next to it): the voice fr_FR-upmc-medium, from
-https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR/upmc/medium
+PACK: the folder where "Voiceover Pack.zip" was extracted, from
+https://opengameart.org/content/voiceover-pack-40-lines
 
-Writes assets/sfx/radio/<voice>_<message>[_<place>].ogg. The messages are those of
-RADIO in scripts/main.gd, the places those of _place_name() there.
+Writes assets/sfx/radio/<voice>_<message>.ogg. The messages are those of RADIO in
+scripts/main.gd.
 """
 import os
 import subprocess
 import sys
 import tempfile
-import wave
 
+import numpy
 import soundfile
-from piper import PiperVoice, SynthesisConfig
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-VOICES = {"pierre": 1, "jessica": 0}  # speakers of the model
-SITES = {"a": "site A", "b": "site B"}
-BASES = {"ours": "notre base", "theirs": "leur base"}
-LINES = {"clear": "Zone dégagée !", "nice": "Bien joué !", "roger": "Bien reçu !",
-         "enemy": "Un ennemi repéré !", "help": "Besoin de renfort !", "cover": "Je suis touché, couvrez-moi !",
-         "planting": "Je pose la bombe, couvrez-moi !", "defusing": "Je désamorce, couvrez-moi !",
-         "flag": "J'ai le drapeau, couvrez-moi !"}
-for _key, _place in SITES.items():
-    LINES["planting_" + _key] = "Je pose la bombe sur le %s, couvrez-moi !" % _place
-    LINES["defusing_" + _key] = "Je désamorce sur le %s, couvrez-moi !" % _place
-for _key, _place in (SITES | BASES).items():
-    _there = ("sur le " if _key in SITES else "dans ") + _place
-    LINES["enemy_" + _key] = "Un ennemi repéré %s !" % _there
-    LINES["help_" + _key] = "Besoin de renfort %s !" % _there
-    LINES["cover_" + _key] = "Je suis touché %s, couvrez-moi !" % _there
-for _key, _place in BASES.items():
-    LINES["flag_" + _key] = "J'ai le drapeau dans %s, couvrez-moi !" % _place
-
-# Said more slowly than the others, or words get lost in the radio.
-SLOW = ("clear", "enemy", "flag")
+VOICES = {"man": "Male", "woman": "Female"}  # folders of the pack
+LINES = {"enemy": "war_target_engaged", "help": "war_call_for_backup", "clear": "war_target_destroyed",
+         "nice": "congratulations", "cover": "war_cover_me", "planting": "war_watch_my_back",
+         "defusing": "war_watch_my_back", "flag": "war_cover_me", "roger": "war_go_go_go"}
+LOUDNESS = -14.0  # dB, on average: shouted
 
 # No silence at either end, the narrow band of a small loudspeaker, squashed
 # and a little saturated; then the time for the radio to open (see Sfx.speak).
@@ -55,27 +39,53 @@ def measured(path):
     return [float(out.split(key + ": ")[1].split()[0]) for key in ("mean_volume", "max_volume")]
 
 
+def noise_band(count, rate, low, high, rng):
+    """Noise between two frequencies, of volume (rms) 1."""
+    spectrum = numpy.fft.rfft(rng.standard_normal(count))
+    pitch = numpy.fft.rfftfreq(count, 1.0 / rate)
+    spectrum[(pitch < low) | (pitch > high)] = 0
+    noise = numpy.fft.irfft(spectrum, count)
+    return noise / numpy.sqrt((noise ** 2).mean())
+
+
+def add_static(sound, rate, seed):
+    """Hiss that comes and goes and crackles under the voice, which trembles a
+    little with it; then the "kshht" of the radio closing."""
+    rng = numpy.random.default_rng(seed)
+    closing = int(0.17 * rate)
+    count = len(sound) + closing
+    voice = numpy.concatenate([sound, numpy.zeros(closing)])
+    time = numpy.arange(count) / rate
+    wobble = noise_band(count, rate, 1, 9, rng)
+    hiss = noise_band(count, rate, 700, 5200, rng) * 0.032 * numpy.clip(1 + 0.35 * wobble, 0.3, 2)
+    for _ in range(rng.poisson(9 * count / rate)):  # crackles
+        at = rng.integers(0, count)
+        hiss += 0.22 * rng.uniform(0.3, 1) * noise_band(count, rate, 1200, 6000, rng) \
+            * numpy.exp(-numpy.maximum(time - time[at], 0) * 450) * (time >= time[at]) * 0.6
+    burst = noise_band(count, rate, 600, 6500, rng) * 0.15
+    end = len(sound) / rate
+    burst *= (time >= end) * numpy.clip((time[-1] - time) / 0.012, 0, 1) * numpy.exp(-numpy.maximum(time - end, 0) * 5)
+    mixed = voice * (1 - 0.10 * numpy.abs(wobble)) + hiss * numpy.clip(time / 0.01, 0, 1) + burst
+    return mixed * min(1, 0.89 / numpy.abs(mixed).max())
+
+
 def main():
-    voice = PiperVoice.load(sys.argv[1])
+    pack = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "assets", "sfx", "radio")
     os.makedirs(out, exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
-        said, heard = os.path.join(work, "said.wav"), os.path.join(work, "heard.wav")
-        for name, speaker in VOICES.items():
-            if name not in (sys.argv[3:] or VOICES):
-                continue
-            for key, text in LINES.items():
-                if name == "jessica":
-                    text = text.replace("touché", "touchée")
-                with wave.open(said, "wb") as file:
-                    voice.synthesize_wav(text, file, SynthesisConfig(
-                        speaker_id=speaker, length_scale=1.1 if key.startswith(SLOW) else 0.92, noise_scale=0.5, noise_w_scale=0.333))
+        heard = os.path.join(work, "heard.wav")
+        for name, folder in VOICES.items():
+            for key, line in LINES.items():
+                said = os.path.join(pack, folder, line + ".ogg")
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", said, "-af", RADIO, "-ac", "1", heard], check=True)
                 mean, peak = measured(heard)
-                gain = min(-17.0 - mean, -1.0 - peak)  # all as loud
+                gain = min(LOUDNESS - mean, -1.0 - peak)  # all as loud
                 sound, rate = soundfile.read(heard)
-                soundfile.write(os.path.join(out, "%s_%s.ogg" % (name, key)), sound * 10 ** (gain / 20), rate,
+                sound = add_static(sound * 10 ** (gain / 20), rate, len(key) * 7 + len(name))
+                soundfile.write(os.path.join(out, "%s_%s.ogg" % (name, key)), sound, rate,
                                 format="OGG", subtype="VORBIS")
 
 
-main()
+if __name__ == "__main__":
+    main()

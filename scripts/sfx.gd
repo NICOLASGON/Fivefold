@@ -64,10 +64,10 @@ const VOICES := ["announce_first_blood", "announce_elimination", "announce_doubl
 	"announce_headshot"]
 const VOICE_VOLUME := -3.0
 
-## Radio messages: assets/sfx/radio/<voice>_<message>[_<place>].ogg (made by
+## Radio messages: assets/sfx/radio/<voice>_<message>.ogg (made by
 ## tools/voices/build_radio.py). A soldier always has the same voice, by place in
 ## the team: who speaks, and how high.
-const RADIO_CAST := [["pierre", 1.0], ["jessica", 1.0], ["pierre", 0.92], ["jessica", 1.07], ["pierre", 1.07]]
+const RADIO_CAST := [["man", 1.0], ["woman", 1.0], ["man", 0.94], ["woman", 0.94], ["man", 1.06]]
 const RADIO_VOLUME := -3.0
 ## One speaks at a time: the others wait their turn, but not longer than this (seconds).
 const RADIO_PATIENCE := 4.0
@@ -199,18 +199,13 @@ func announce(voice: StringName) -> void:
 		_voice_player.play()
 
 
-## The teammate at `rank` (0 to 4) in the team says `what` (see RADIO in main.gd),
-## about `place` ("a", "b", "ours", "theirs", or "" for none).
-func speak(rank: int, what: String, place := "") -> void:
+## The teammate at `rank` (0 to 4) in the team says `what` (see RADIO in main.gd).
+func speak(rank: int, what: String) -> void:
 	var part: Array = RADIO_CAST[posmod(rank, RADIO_CAST.size())]
-	var line: AudioStream = null
-	for name: String in ["%s_%s_%s" % [part[0], what, place], "%s_%s" % [part[0], what]]:
-		if not _radio_lines.has(name):
-			_radio_lines[name] = _load_sound("radio/" + name)
-		line = _radio_lines[name]
-		if line:
-			break
-	_radio_queue.append({"line": line, "pitch": part[1], "since": Time.get_ticks_msec()})
+	var name := "%s_%s" % [part[0], what]
+	if not _radio_lines.has(name):
+		_radio_lines[name] = _load_sound("radio/" + name)
+	_radio_queue.append({"line": _radio_lines[name], "pitch": part[1], "since": Time.get_ticks_msec()})
 	if not _radio_player.playing:
 		_next_on_radio()
 

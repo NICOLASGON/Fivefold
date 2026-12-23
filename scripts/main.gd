@@ -105,12 +105,14 @@ const RADIO := {
 }
 ## Those that tell of a place: named in the message and shown on the minimap.
 const RADIO_PLACES := ["enemy", "help", "cover", "planting", "defusing", "flag"]
-## The place at the end of the name of their recordings (see _place_name).
-const PLACE_LINES := {"site A": "a", "site B": "b", "notre base": "ours", "leur base": "theirs"}
 ## Seconds between two messages of a soldier, of the soldiers of a team, and of a player.
 const RADIO_WAIT := 10.0
 const RADIO_TEAM_WAIT := 4.0
 const RADIO_PLAYER_WAIT := 0.8
+## AI soldiers don't repeat what someone of their team said less than this long ago;
+## and when players do, it is written but not heard again.
+const RADIO_SAME_WAIT := 15.0
+const RADIO_ECHO := 4.0
 ## The soldiers this close come and look where you point, or where you call from.
 const ENEMY_CALL_RANGE := 20.0
 const HELP_CALL_RANGE := 35.0
@@ -221,6 +223,9 @@ var _orders_left := 0.0
 var _radio_open := false  # that menu shows the radio messages instead
 ## Host: when each slot, and the soldiers of each team, last spoke over the radio.
 var _radio_times := {}
+## When each message was last said in each team ([team, message]: seconds), and heard here.
+var _radio_said := {}
+var _radio_heard := {}
 
 ## Mode for the next load of the scene ("Recommencer" keeps the mode, without the start screen).
 static var _next_mode := ""
@@ -1754,6 +1759,7 @@ func net_client_radio(peer: int, what: String, spot: Vector3) -> void:
 	if body == null or not body.is_alive() or not SAYINGS.has(what) or not _radio_free(body.slot, RADIO_PLAYER_WAIT):
 		return
 	spot = NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, spot)
+	_radio_said[[body.team, what]] = Time.get_ticks_msec() / 1000.0
 	Net.tell("radio", [body.slot, what, spot])
 	if what != "enemy" and what != "help":
 		return
@@ -1770,7 +1776,11 @@ func net_client_radio(peer: int, what: String, spot: Vector3) -> void:
 
 ## Host: an AI soldier has something to say, if the radio isn't busy.
 func _on_soldier_radio(who: Node3D, what: String, spot: Vector3) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _radio_said.get([who.team, what], -100.0) < RADIO_SAME_WAIT:
+		return
 	if _phase == Phase.LIVE and _radio_free(who.slot, RADIO_WAIT, "team%d" % who.team):
+		_radio_said[[who.team, what]] = now
 		Net.tell("radio", [who.slot, what, spot])
 
 
@@ -1821,7 +1831,10 @@ func net_radio(slot: int, what: String, spot: Vector3) -> void:
 			text += " (%s)" % place
 		_minimap.ping(spot, what == "enemy")
 	_hud.add_radio("Toi" if slot == _my_slot else _roster[slot].name, text, _player.team)
-	Sfx.speak(slot % TEAM_SIZE, what, PLACE_LINES.get(place, ""))
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _radio_heard.get(what, -100.0) >= RADIO_ECHO:
+		_radio_heard[what] = now
+		Sfx.speak(slot % TEAM_SIZE, what)
 
 
 ## The objective close to that place, or "".

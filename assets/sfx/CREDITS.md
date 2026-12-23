@@ -39,12 +39,18 @@ Tous ont été convertis en WAV mono (les jingles restent en stéréo), coupés 
 
 # Voix de la radio
 
-Les messages radio en français (`radio/*.ogg`) sont dits par une synthèse vocale, **Piper**
-(https://github.com/OHF-Voice/piper1-gpl), avec la voix `fr_FR-upmc-medium`
-(https://huggingface.co/rhasspy/piper-voices/tree/main/fr/fr_FR/upmc/medium), tirée des enregistrements
-**UPMC Pierre** (https://github.com/marytts/upmc-pierre-data) et **UPMC Jessica**
-(https://github.com/marytts/upmc-jessica-data), publiés sous licence **CC-BY-SA 4.0**
-(https://creativecommons.org/licenses/by-sa/4.0/). Crédit obligatoire ; ces fichiers restent sous CC-BY-SA 4.0.
+Les messages radio en anglais (`radio/*.ogg`) viennent du **Voiceover Pack** de **Kenney** (www.kenney.nl),
+voix d'homme et de femme, sous licence **CC0** : https://opengameart.org/content/voiceover-pack-40-lines
 
-`tools/voices/build_radio.py` les fabrique : la phrase, puis le son d'un poste de radio (bande étroite,
-compression, légère saturation).
+| Message | Réplique |
+|---|---|
+| `enemy` | Target engaged! |
+| `help` | Call for backup! |
+| `clear` | Target destroyed! |
+| `nice` | Congratulations! |
+| `cover`, `flag` | Cover me! |
+| `planting`, `defusing` | Watch my back! |
+| `roger` | Go, go, go! |
+
+`tools/voices/build_radio.py` les fabrique : la réplique, puis le son d'un poste de radio (bande étroite,
+compression, légère saturation, souffle et grésillements).
