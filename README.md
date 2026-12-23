@@ -136,7 +136,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   le sniper) et perd un point pour deux arrêtés. Casque : tant qu'il reste du gilet, une balle à la tête fait quatre fois
   ses dégâts au lieu de tuer ; on survit au pistolet, à la mitraillette et au M4, pas à l'AK-47, au magnum ni au sniper.
 - Flash : aveugle les adversaires (et toi) qui la voient éclater, jusqu'à 26 m ; un mur, de la fumée ou tourner le dos protègent.
-  Les soldats IA aveuglés titubent sans tirer. Fumigène (`scripts/smoke.gd`) : un nuage de 3,6 m de rayon pendant 15 s ;
+  Les soldats IA aveuglés titubent sans tirer. Fumigène (`scripts/smoke.gd`) : un nuage de 7 m de rayon et 5 m de haut pendant 15 s ;
   personne ne voit au travers, soldats IA compris, mais les balles passent.
 - Survivre à une manche conserve armes, gilet, kit, grenades et munitions restantes. Mourir fait tout perdre, sauf l'argent.
 - Armes au sol (`scripts/ground_weapon.gd`) : un mort lâche son arme principale, entourée d'un anneau ambre,
