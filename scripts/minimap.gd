@@ -16,6 +16,9 @@ const ROOF := Color(0.05, 0.06, 0.08, 0.45)
 const UPPER := Color(0.42, 0.45, 0.5, 0.75)
 const UPPER_WALL := Color(0.85, 0.88, 0.94, 0.95)
 const RAMP := Color(0.78, 0.5, 0.26, 0.9)
+const TRACKS := Color(0.3, 0.27, 0.24, 0.7)
+const QUAY := Color(0.33, 0.35, 0.39, 0.7)
+const WAGON := Color(0.62, 0.34, 0.24, 0.8)
 const COVER := Color(0.45, 0.55, 0.7, 0.9)
 const PLAYER := Color(0.3, 1.0, 0.5)
 const ALLY := Color(0.4, 0.65, 1.0)
@@ -72,20 +75,29 @@ func _draw() -> void:
 	for row in level.rows():
 		for col in level.columns():
 			var cell := Rect2(col * cell_px, row * cell_px, cell_px + 0.5, cell_px + 0.5)
-			match level.ground[row][col]:
-				"#":
+			var ch: String = level.ground[row][col]
+			if level.QUAY_CHARS.contains(ch):
+				draw_rect(cell, QUAY)
+			elif level.is_raised(col, row):
+				draw_rect(cell, WAGON)
+			match ch:
+				"=":
+					draw_rect(cell, TRACKS)
+				"h", "L":
+					draw_rect(cell, WALL)
+				"#", "W":
 					draw_rect(cell, WALL)
 				"X":
 					draw_rect(cell, BUILDING)
-				"m":
+				"m", "M", "k":
 					draw_rect(cell.grow(-cell_px * 0.15), COVER)
-				"o":
+				"o", "O":
 					draw_rect(cell.grow(-cell_px * 0.33), WALL)
 	for row in level.rows():
 		for col in level.columns():
 			var cell := Rect2(col * cell_px, row * cell_px, cell_px + 0.5, cell_px + 0.5)
 			match level.upper[row][col]:
-				".":
+				".", "t":
 					draw_rect(cell, UPPER)
 				"#":
 					draw_rect(cell, UPPER_WALL)

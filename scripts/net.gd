@@ -22,7 +22,7 @@ signal player_left(peer: int)
 
 const Skills := preload("res://scripts/skills.gd")
 ## Raise it whenever the messages or the maps change: different versions can't play together.
-const VERSION := 12
+const VERSION := 14
 const GAME_PORT := 24570
 const SEARCH_PORT := 24571
 const TEAM_SIZE := 5
@@ -43,7 +43,7 @@ var in_match := false
 var match_on := false
 ## peer id -> {name, team}: the same on every machine.
 var players := {}
-var lobby_map := "large"
+var lobby_map := "train"
 var lobby_mode := "ctf"
 var lobby_skill := Skills.DEFAULT
 var my_name := "Joueur"

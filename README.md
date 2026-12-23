@@ -73,17 +73,17 @@ Jusqu'à 10 joueurs (5 par équipe) sur le même réseau ; des soldats IA prenne
   touches, pour viser sans décalage : c'est fait pour jouer entre gens de confiance, pas contre des tricheurs.
 
 ## Cartes
-Trois cartes au choix sur l'écran de départ (boutons « Carte », ou touche C) ; la dernière jouée
+Quatre cartes au choix sur l'écran de départ (boutons « Carte », ou touche C) ; la dernière jouée
 est proposée d'office, même après avoir quitté le jeu. Elles sont décrites en ASCII dans `scripts/level.gd` (`MAPS`).
 
 ### Petite arène
-Environ 63 × 66 m, pour des manches plus rapides (65 m du départ sud aux sites, contre 100 m sur la grande).
+Environ 63 × 66 m, pour des manches plus rapides (65 m du départ sud aux sites).
 Les deux zones de départ ne s'ouvrent que sur les côtés. Trois chemins courts : une ruelle à l'ouest, le milieu
 autour d'un bloc central, et une halle à l'est, couverte au sud ; une passerelle à l'étage traverse les trois
 au-dessus du bloc, avec une rampe à chaque bout.
 
 ### Dépôt
-Environ 81 × 84 m, entre les deux autres, pensée pour le mode Bombe : 85 m du départ sud à chacun des sites, et
+Environ 81 × 84 m, pensée pour le mode Bombe : 85 m du départ sud à chacun des sites, et
 24 m pour les défenseurs. Trois chemins mènent au nord :
 - à l'ouest, une longue ruelle à découvert qui débouche sur A ;
 - au milieu, une cour d'où l'on rejoint les deux sites ; une rampe y monte à une passerelle qui redescend sur A ;
@@ -91,18 +91,38 @@ Environ 81 × 84 m, entre les deux autres, pensée pour le mode Bombe : 85 m du 
 
 Deux passages relient la cour à la ruelle et au tunnel, pour changer de site en route.
 
-### Grande arène
-Arène originale d'environ 100 × 115 m, à l'échelle des grandes cartes de ce genre de jeu, entourée de bâtiments
-de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case = 3 m) :
-`GROUND` pour le rez-de-chaussée, `UPPER` pour l'étage. Elle n'est pas symétrique.
-- Au nord, la zone de départ des défenseurs, entre le site A (ouest, avec un balcon) et le site B (est, avec
-  une plateforme surélevée et un recoin couvert dessous). Au sud, la zone de départ des attaquants, avec une tour.
-- Trois chemins entre les deux : à l'ouest une ruelle en zigzag avec un balcon, qui débouche sur A par un passage
-  étroit ; au milieu un long couloir et une cour traversée par une passerelle (avec un raccourci vers A) ;
-  à l'est une halle couverte, sombre et éclairée par des plafonniers, qui mène à B.
+### Train
+Environ 81 × 84 m, comme le Dépôt : l'assaut d'un train arrêté en gare, qui barre la carte d'ouest en est. Le site A est sur
+son wagon plat (ouest), le site B dans son dernier wagon couvert (est), chacun entre deux quais. 70 à 78 m du départ sud aux sites.
+Les attaquants traversent la cour aux marchandises, où attendent d'autres wagons. Quatre chemins :
+- à l'ouest, le long du mur et de la citerne ;
+- au milieu, par la brèche entre les wagons et la locomotive ;
+- à l'est, par une halle couverte ;
+- par les toits : une rampe et une passerelle passent d'un wagon à l'autre et redescendent côté défenseurs.
+
+On entre dans les wagons couverts par leurs portes, et leurs parois de tôle laissent passer les balles.
+
+### Sirocco
+Environ 87 × 87 m : une ville du désert, dans l'esprit de de_dust2. Ici A est à l'est et B à l'ouest, chacun sur une
+plateforme. 85 à 90 m du départ sud aux sites. Quatre chemins :
+- à l'est, une porte puis une longue rue à découvert jusqu'à A, pour les tireurs de loin ;
+- au milieu, une rue qui mène à une porte devant le départ des défenseurs ;
+- depuis cette rue, une rampe et une passerelle qui redescendent sur A ;
+- à l'ouest, un tunnel couvert jusqu'à B, qu'un passage relie aussi au milieu.
+
+Les défenseurs rejoignent B par une porte, et le surveillent par une fenêtre. Les battants des portes laissent passer les balles.
+Cette carte a ses propres surfaces (grès, sable, bois) et sa propre lumière.
+
+### Plans des cartes
+Les cartes sont entourées de bâtiments de 8 m et sur deux niveaux, décrites en ASCII dans `scripts/level.gd` (une case = 3 m) :
+`…_GROUND` pour le rez-de-chaussée, `…_UPPER` pour l'étage.
 - Rez-de-chaussée : `X` bâtiment (8 m), `#` mur (4 m), `.` sol, `m` bloc bas, `o` pilier, `c` pile de caisses physiques,
   `n` / `s` zone de départ nord / sud, `F` / `f` base du drapeau rouge / bleu, `A` / `B` sites de bombe.
-- Étage (4 m) : `.` plancher, `#` mur à l'étage, `r` toit (on ne marche pas dessus), `^ v < >` rampe qui monte vers
+- Chemin de fer (`scripts/train.gd`) : `=` voie, `p` quai (1 m), `M` / `C` / `O` bloc, caisses, pilier sur un quai, `^ v < >` rampe vers un quai,
+  `w` / `d` wagon couvert et ses portes, `l` / `k` wagon plat et son chargement, `a` / `b` sites sur un wagon, `g` passage entre deux wagons,
+  `h` citerne, `L` locomotive.
+- Désert (`scripts/desert.gd`) : `D` porte dans un mur, `W` fenêtre (on tire au travers, on n'y passe pas), `1` / `2` sites A / B sur un quai.
+- Étage (4 m) : `.` plancher, `#` mur à l'étage, `r` toit (on ne marche pas dessus), `t` toit de wagon (on y marche, sans garde-corps), `^ v < >` rampe qui monte vers
   le haut, le bas, la gauche ou la droite du plan. Garde-corps de 1,3 m au bord de l'étage, trop hauts pour sauter par-dessus.
 - Capture du drapeau : les bleus partent du sud, les rouges du nord, et réapparaissent dans leur zone de départ.
 - Bombe : les attaquants partent toujours du sud et les défenseurs du nord ; les équipes changent de côté à la mi-temps.
@@ -338,6 +358,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - `scripts/projectile.gd` — projectile (raycast par frame, pousse les RigidBody3D, trait lumineux).
 - `scripts/impacts.gd` — trous, poussière, étincelles, éclats et bruits là où les balles arrivent.
 - `scripts/level.gd` — carte sur deux niveaux (murs, étage, rampes, garde-corps, blocs, éclairage), navigation, points d'apparition.
+- `scripts/train.gd` — voies, quais, wagons et locomotive de la carte Train.
 - `scripts/soldier.gd` — soldat IA des deux équipes (perception, déplacements, tir, rôles autour des drapeaux).
 - `scripts/flag.gd` — drapeau d'une équipe (prise, port, perte, retour, capture) et sa base.
 - `scripts/bomb.gd` — bombe (port, perte, ramassage, pose, minuterie, désamorçage, explosion) et les deux sites A et B.

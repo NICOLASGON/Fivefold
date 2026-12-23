@@ -5,7 +5,8 @@ shader_type spatial;
 // rivets and bumps their relief (normal perturbation).
 //
 // pattern: 0 concrete wall panels, 1 floor slabs, 2 diamond-plate metal (with
-// hazard stripes on the sides), 3 painted metal panels with rivets, 4 wooden crate.
+// hazard stripes on the sides), 3 painted metal panels with rivets, 4 wooden crate,
+// 5 ballast (crushed stone), 6 sandstone blocks, 7 sand, 8 planks.
 
 render_mode diffuse_burley, specular_schlick_ggx;
 
@@ -63,6 +64,29 @@ float diamond(vec2 uv) {
 	return 1.0 - smoothstep(0.18, 0.3, length(q * vec2(1.0, 3.2)));
 }
 
+// Crushed stone: x = distance to the middle of the nearest stone, y = its shade.
+vec2 stones(vec2 uv) {
+	vec2 g = uv / 0.11;
+	vec2 cell = floor(g);
+	vec2 best = vec2(2.0, 0.0);
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 c = cell + vec2(float(x), float(y));
+			float d = length(c + vec2(hash12(c), hash12(c + 57.3)) - g);
+			if (d < best.x) {
+				best = vec2(d, hash12(c + 19.1));
+			}
+		}
+	}
+	return best;
+}
+
+// Courses of sandstone blocks, every other one shifted: position in blocks.
+const vec2 BLOCK = vec2(1.0, 0.5);
+vec2 masonry(vec2 uv) {
+	return vec2(uv.x + 0.5 * mod(floor(uv.y / BLOCK.y), 2.0), uv.y);
+}
+
 // Height of the surface relief, 0..1 (0 = groove), for one face.
 float height(vec2 uv, float wy, int face, float aa) {
 	float w = max(aa, 0.004);
@@ -97,6 +121,15 @@ float height(vec2 uv, float wy, int face, float aa) {
 		float along_top = length(vec2(mod(local.x, 0.15) - 0.075, inner.y - 0.04));
 		float rivet = 1.0 - smoothstep(0.008, 0.014 + w, min(along_side, along_top));
 		return h + rivet * 0.4 + 0.3;
+	} else if (pattern == 5) {
+		return 1.0 - smoothstep(0.1, 0.85, stones(uv).x);
+	} else if (pattern == 6) {
+		return smoothstep(0.0, 0.02 + w, seam(masonry(uv), BLOCK)) * 0.6 + fbm(uv * 1.5) * 0.4;
+	} else if (pattern == 7) {
+		// Ripples blown by the wind.
+		return 0.55 + 0.2 * sin((uv.y + uv.x * 0.3 + fbm(uv * 0.2) * 3.0) * 22.0) + noise(uv * 4.0) * 0.25;
+	} else if (pattern == 8) {
+		return smoothstep(0.0, 0.01 + w, seam(uv, vec2(0.22, 50.0))) * 0.85 + noise(vec2(uv.x * 20.0, uv.y)) * 0.15;
 	} else {
 		// Crate: raised frame, planks with gaps, a diagonal brace.
 		float edge = 0.5 - max(abs(uv.x), abs(uv.y));
@@ -197,6 +230,29 @@ void fragment() {
 		col = mix(col, albedo2, bare);
 		metal = mix(0.0, 0.85, bare);
 		rough = mix(0.55, 0.32, bare);
+		col *= cavity;
+	} else if (pattern == 5) {
+		col *= mix(0.6, 1.35, stones(uv).y);
+		col *= 0.75 + 0.4 * fbm(uv * 0.3);  // oil and rust
+		rough = 0.95;
+		col *= cavity;
+	} else if (pattern == 6) {
+		col *= 0.88 + 0.2 * hash12(floor(masonry(uv) / BLOCK) + 5.3);
+		col *= 0.75 + 0.45 * fbm(uv * 0.25);
+		if (face != 1) {
+			col *= mix(0.75, 1.0, smoothstep(0.0, 1.2, wy + fbm(uv * 0.8) * 0.5));  // dirt at the foot
+		}
+		rough = 0.95;
+		col *= mix(0.75, 1.0, cavity);
+	} else if (pattern == 7) {
+		col *= 0.72 + 0.5 * fbm(uv * 0.1);
+		col *= 0.9 + 0.2 * noise(uv * 9.0);
+		rough = 1.0;
+		col *= mix(0.85, 1.0, cavity);
+	} else if (pattern == 8) {
+		col *= 0.8 + 0.35 * hash12(vec2(floor(uv.x / 0.22), 4.1));
+		col *= 0.65 + 0.6 * noise(vec2(uv.x * 9.0, uv.y * 0.6));
+		rough = 0.85;
 		col *= cavity;
 	} else {
 		// Painted planks over wood grain; the paint wears off on the frame edges.

@@ -10,7 +10,10 @@ const PLATFORM := "platform"
 const RAMP := "ramp"
 const METAL := "metal"
 const UPPER := "upper"
+const BALLAST := "ballast"
 
+## Look of what get_material gives: "" or "desert" (set by the level being built).
+static var theme := ""
 static var _noise: NoiseTexture2D
 static var _cache: Dictionary = {}
 
@@ -34,8 +37,9 @@ static func noise_texture() -> NoiseTexture2D:
 
 
 static func get_material(kind: String) -> ShaderMaterial:
-	if _cache.has(kind):
-		return _cache[kind]
+	var key := theme + " " + kind
+	if _cache.has(key):
+		return _cache[key]
 	var m := ShaderMaterial.new()
 	m.shader = SHADER
 	m.set_shader_parameter("noise_tex", noise_texture())
@@ -59,8 +63,45 @@ static func get_material(kind: String) -> ShaderMaterial:
 			m.set_shader_parameter("pattern", 3)
 			m.set_shader_parameter("albedo", Color(0.25, 0.34, 0.46))
 			m.set_shader_parameter("albedo2", Color(0.6, 0.62, 0.65))
-	_cache[kind] = m
+		BALLAST:
+			m.set_shader_parameter("pattern", 5)
+			m.set_shader_parameter("albedo", Color(0.33, 0.3, 0.27))
+			m.set_shader_parameter("relief", 2.5)
+	if theme == "desert":
+		_make_desert(m, kind)
+	_cache[key] = m
 	return m
+
+
+## Sandstone, sand, and wood in place of the metal.
+static func _make_desert(m: ShaderMaterial, kind: String) -> void:
+	match kind:
+		WALL:
+			m.set_shader_parameter("pattern", 6)
+			m.set_shader_parameter("albedo", Color(0.78, 0.63, 0.42))
+			m.set_shader_parameter("relief", 2.0)
+		FLOOR:
+			m.set_shader_parameter("pattern", 7)
+			m.set_shader_parameter("albedo", Color(0.72, 0.57, 0.37))
+			m.set_shader_parameter("relief", 3.0)
+		UPPER, RAMP:
+			m.set_shader_parameter("pattern", 6)
+			m.set_shader_parameter("albedo", Color(0.66, 0.54, 0.38))
+		METAL, PLATFORM:
+			m.set_shader_parameter("pattern", 8)
+			m.set_shader_parameter("albedo", Color(0.42, 0.27, 0.14) if kind == METAL else Color(0.2, 0.34, 0.36))
+			m.set_shader_parameter("relief", 2.0)
+
+
+## Painted, riveted sheet metal of the given colour (wagons).
+static func painted(color: Color) -> ShaderMaterial:
+	var kind := "painted " + color.to_html()
+	if not _cache.has(kind):
+		var m: ShaderMaterial = get_material(METAL).duplicate()
+		m.set_shader_parameter("albedo", color)
+		m.set_shader_parameter("albedo2", Color(0.36, 0.27, 0.21))
+		_cache[kind] = m
+	return _cache[kind]
 
 
 ## Painted wooden crate of the given colour (pattern in object space, so it

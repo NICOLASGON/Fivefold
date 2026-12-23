@@ -5,7 +5,7 @@ extends VBoxContainer
 const Kit := preload("res://scripts/menu_kit.gd")
 
 ## Offered first in the lobby of a new game.
-var map := "large"
+var map := "train"
 var mode := "ctf"
 
 var _finder: VBoxContainer

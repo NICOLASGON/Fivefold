@@ -176,6 +176,9 @@ func _ready() -> void:
 	_agent.radius = 0.4
 	_agent.height = 1.8
 	_agent.path_desired_distance = 0.6
+	# The navigation mesh floats this high above the floor, a little more at the
+	# foot of a ramp: without this, a point overhead would never count as reached.
+	_agent.path_height_offset = 0.5
 	_agent.target_desired_distance = 0.8
 	add_child(_agent)
 	_goal = global_position

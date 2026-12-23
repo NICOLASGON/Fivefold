@@ -124,7 +124,7 @@ const CRATES_EVERY := 6
 
 ## "ctf" (capture the flag) or "bomb". Empty: the start screen asks.
 @export var mode := ""
-## Which map of level.gd to play on. Empty: the one played last (the large one
+## Which map of level.gd to play on. Empty: the one played last (the train
 ## at first); the start screen lets you change it.
 @export var map := ""
 @export var spawn_crates := true
@@ -183,6 +183,7 @@ var _minimap: Control
 var _menu: CanvasLayer
 var _menu_time := 0.0
 var _environment: Environment
+var _sky: ProceduralSkyMaterial
 var _sun: DirectionalLight3D
 var _crates: Array[Node3D] = []
 ## Who is in the match: slot -> {slot, team, peer (0: AI soldier), name, weapon,
@@ -352,6 +353,7 @@ func _build_level() -> void:
 	_level = LevelScript.new()
 	_level.map = map
 	add_child(_level)
+	_light_map()
 	_spawn_crates()
 
 
@@ -2332,6 +2334,7 @@ func _setup_environment() -> void:
 	world_env.environment = env
 	add_child(world_env)
 	_environment = env
+	_sky = sky_material
 
 	# Warm low sun: long, soft-edged shadows.
 	var sun := DirectionalLight3D.new()
@@ -2344,6 +2347,15 @@ func _setup_environment() -> void:
 	sun.shadow_blur = 1.2
 	sun.directional_shadow_max_distance = SHADOW_DISTANCE
 	add_child(sun)
+
+
+## The desert has a higher, brighter sun and dust in the air.
+func _light_map() -> void:
+	var desert := LevelScript.theme_of(map) == "desert"
+	_sun.rotation_degrees.x = -52.0 if desert else -38.0
+	_sun.light_energy = 1.9 if desert else 1.5
+	_sky.sky_horizon_color = Color(0.86, 0.76, 0.6) if desert else Color(0.78, 0.72, 0.66)
+	_environment.fog_light_color = Color(0.82, 0.71, 0.54) if desert else Color(0.7, 0.68, 0.66)
 
 
 ## Piles of 4 crates (3 on the ground, 1 on top) at the level's pile spots.
