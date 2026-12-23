@@ -182,6 +182,8 @@ static var _last_map := ""
 
 func _ready() -> void:
 	_setup_input()
+	if OS.get_name() == "macOS":
+		add_child(preload("res://scripts/mac_click.gd").new())
 	_setup_environment()
 	Models.warm_up()  # sculpt the soldier model once now, not on the first spawn
 	if Net.online:

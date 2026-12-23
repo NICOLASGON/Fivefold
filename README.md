@@ -106,6 +106,8 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
 - À genou (Ctrl ou C maintenu) : yeux à 1,05 m au lieu de 1,6 m, silhouette plus basse (tu te caches derrière les
   caisses et les murets), deux fois plus lent, dispersion des tirs réduite de 40 %, pas de saut. Tu ne te relèves
   que s'il y a la place au-dessus de toi. Poser ou désamorcer la bombe se fait toujours à genou.
+  Sur Mac, Ctrl + clic droit tire aussi (le système ne le distingue pas de Ctrl + clic gauche) : pour ouvrir la
+  lunette du sniper à genou, utilise C.
 - Les soldats tiennent leur arme contre le buste : main droite sur la poignée, main gauche sous le canon,
   et l'arme suit le buste quand ils marchent.
 
