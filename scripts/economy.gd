@@ -36,6 +36,9 @@ const MAX_ARMOR := 100
 const HELMET_PRICE := 350
 ## A shot in the head: deadly, unless a helmet turns it into this many times the damage.
 const HEAD_DAMAGE := 4.0
+## Where a hit lands. The belly hurts more; the legs less, but the vest doesn't cover them.
+enum Zone { CHEST, BELLY, LEGS }
+const ZONE_DAMAGE := [1.0, 1.25, 0.75]
 ## In the order of the shop. "main": only one of these at a time;
 ## "side": takes the place of the pistol; "gear": on the second page.
 const ITEMS := {
@@ -85,14 +88,21 @@ static func price(item: String, armor: int) -> int:
 
 
 ## What a hit takes from the health of the one with this purse; their vest
-## wears out. `pierce`: share of the damage that goes through a vest.
-static func hurt(purse: Dictionary, amount: int, headshot := false, pierce := 0.5) -> int:
+## wears out. `pierce`: share of the damage that goes through a vest; `share`:
+## what is left of the shot after some cover (then the head is no longer
+## deadly at once).
+static func hurt(purse: Dictionary, amount: int, headshot := false, pierce := 0.5, zone := Zone.CHEST, share := 1.0) -> int:
 	var armor: int = purse.get("armor", 0)
 	if headshot:
-		if armor <= 0 or not purse.get("helmet", false):
+		var bare: bool = armor <= 0 or not purse.get("helmet", false)
+		if bare and share >= 1.0:
 			return 1000
-		amount = roundi(amount * HEAD_DAMAGE)
-	if armor <= 0:
+		amount = maxi(roundi(amount * HEAD_DAMAGE * share), 1)
+		if bare:
+			return amount
+	else:
+		amount = maxi(roundi(amount * ZONE_DAMAGE[zone] * share), 1)
+	if armor <= 0 or (zone == Zone.LEGS and not headshot):
 		return amount
 	var stopped := amount * (1.0 - pierce)
 	# Two points of damage stopped cost one point of the vest.

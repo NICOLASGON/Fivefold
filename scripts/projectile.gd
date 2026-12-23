@@ -7,6 +7,11 @@ extends Node3D
 @export var gravity_scale := 0.3
 @export var lifetime := 3.0
 
+const Economy := preload("res://scripts/economy.gd")
+## Heights of the hips and the waist of someone standing 1.8 m tall.
+const HIPS := 0.88
+const WAIST := 1.1
+
 var velocity := Vector3.ZERO
 var shooter: CollisionObject3D
 ## Bodies the shot goes through (the shooter itself): teammates can be hit.
@@ -22,6 +27,13 @@ var pierce := 0.5
 var weapon := ""
 
 
+## Metres of crates and railings it can still go through, the share of its
+## damage left after each one, and what is left of it now.
+var through := 0.0
+var after := 0.5
+var share := 1.0
+
+
 ## Someone fires the weapon `kind` (`stats`: its line of player.gd's WEAPONS): one projectile, or
 ## all the pellets of a shotgun, spread around `shot_velocity`.
 static func shoot(by: CollisionObject3D, kind: String, stats: Dictionary, from: Vector3,
@@ -35,6 +47,8 @@ static func shoot(by: CollisionObject3D, kind: String, stats: Dictionary, from: 
 		projectile.weapon = kind
 		projectile.damage = stats.damage
 		projectile.pierce = stats.pierce
+		projectile.through = stats.get("through", 0.0)
+		projectile.after = stats.get("after", 0.5)
 		projectile.gravity_scale = stats.gravity if by.human else 0.0
 		projectile.harmless = without_harm
 		projectile.velocity = shot_velocity
@@ -82,12 +96,16 @@ func _physics_process(delta: float) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit:
 		var body = hit.collider
+		if _goes_through(body, hit.position):
+			return
 		if harmless and not body is RigidBody3D:
 			queue_free()
 			return
 		var attacker: Node3D = shooter if is_instance_valid(shooter) else null
 		if "hit_by" in body:
 			body.hit_by = weapon
+			body.hit_zone = _zone(body, hit.position)
+			body.hit_share = share
 		if body.has_method("is_headshot"):
 			# Soldier: a headshot kills instantly.
 			var headshot: bool = not pellet and body.is_headshot(hit.position, velocity.normalized())
@@ -103,3 +121,44 @@ func _physics_process(delta: float) -> void:
 		return
 
 	global_position = to
+
+
+## Which part of the body a shot at `point` goes to: its height where it
+## reaches the middle of the body.
+func _zone(body: Node3D, point: Vector3) -> Economy.Zone:
+	var height := point.y + velocity.normalized().y * 0.4 - body.global_position.y
+	if body.get("crouched") == true:
+		height *= 1.44
+	if height < HIPS:
+		return Economy.Zone.LEGS
+	return Economy.Zone.BELLY if height < WAIST else Economy.Zone.CHEST
+
+
+## Crates and railings only stop a strong shot when they are too thick: it
+## comes out on the other side, weaker, and flies on.
+func _goes_through(body: Object, point: Vector3) -> bool:
+	if through <= 0.0 or not (body is RigidBody3D or body.has_meta("thin")) or body.is_in_group("grenades"):
+		return false
+	var ahead := velocity.normalized()
+	# Looks back from the far side for where the shot would come out.
+	var others := exclude.duplicate()
+	var far := point + ahead * (through + 0.01)
+	var out := {}
+	for i in 6:
+		var query := PhysicsRayQueryParameters3D.create(far, point + ahead * 0.001)
+		query.exclude = others
+		query.hit_from_inside = true
+		out = get_world_3d().direct_space_state.intersect_ray(query)
+		if out.is_empty() or out.collider == body:
+			break
+		others.append(out.rid)
+	if out.is_empty() or out.collider != body or out.normal == Vector3.ZERO:
+		return false  # the far side is still inside it: too thick
+	through -= point.distance_to(out.position)
+	share *= after
+	exclude = exclude.duplicate()  # shared with nobody else
+	exclude.append(body.get_rid())
+	if body is RigidBody3D and not body.freeze:
+		body.apply_impulse(ahead * impulse * 0.5, point - body.global_position)
+	global_position = out.position - ahead * 0.01  # another crate may touch this one
+	return true

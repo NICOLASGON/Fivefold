@@ -21,7 +21,7 @@ signal games_changed
 signal player_left(peer: int)
 
 ## Raise it whenever the messages change: different versions can't play together.
-const VERSION := 6
+const VERSION := 7
 const GAME_PORT := 24570
 const SEARCH_PORT := 24571
 const TEAM_SIZE := 5
@@ -542,15 +542,16 @@ func _ask_order(what: String, spot: Vector3) -> void:
 
 
 ## Client: one of my shots hit someone.
-func send_hit(slot: int, damage: int, headshot: bool, direction: Vector3) -> void:
-	_my_hit.rpc_id(1, slot, damage, headshot, direction)
+## Where it landed, and what was left of it after some cover.
+func send_hit(slot: int, damage: int, headshot: bool, direction: Vector3, zone: int, share: float) -> void:
+	_my_hit.rpc_id(1, slot, damage, headshot, direction, zone, share)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _my_hit(slot: int, damage: int, headshot: bool, direction: Vector3) -> void:
+func _my_hit(slot: int, damage: int, headshot: bool, direction: Vector3, zone: int, share: float) -> void:
 	var peer := multiplayer.get_remote_sender_id()
-	if _from_player(peer) and direction.is_finite():
-		_game.net_client_hit(peer, slot, damage, headshot, direction.limit_length(1.0))
+	if _from_player(peer) and direction.is_finite() and is_finite(share):
+		_game.net_client_hit(peer, slot, damage, headshot, direction.limit_length(1.0), clampi(zone, 0, 2), clampf(share, 0.0, 1.0))
 
 
 ## Host: a client's player lost health (their death is an event for everyone).

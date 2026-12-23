@@ -32,7 +32,9 @@ const ORDER: Array[String] = ["knife", "pistol", "magnum", "shotgun", "smg", "ak
 	"grenade", "flash", "smoke", "bomb"]
 ## How they shoot (angles in radians): "spread" standing still, first shot;
 ## "run" is added at full speed; "bloom" is added by each shot of a burst, up to
-## "bloom_max"; "pierce" is the share of the damage a vest lets through; "climb" and "drift" are the recoil (see _recoil).
+## "bloom_max"; "pierce" is the share of the damage a vest lets through; "climb" and "drift" are the recoil (see _recoil);
+## "pace" is how fast you move with it in hand (1 if not given), "through" how many metres of crate
+## or railing a shot goes through, and "after" the share of the damage left then.
 const WEAPONS := {
 	"knife": {
 		"name": "Couteau", "slot": 1, "melee": true, "damage": 55, "pierce": 0.85, "interval": 0.5, "range": 2.3,
@@ -46,37 +48,37 @@ const WEAPONS := {
 		"rest": Vector3(0.25, -0.2, -0.45),
 	},
 	"magnum": {
-		"name": "Magnum", "slot": 2, "damage": 50, "pierce": 0.75, "interval": 0.32, "speed": 90.0, "gravity": 0.2,
+		"name": "Magnum", "slot": 2, "damage": 50, "pierce": 0.75, "through": 1.1, "after": 0.5, "interval": 0.32, "speed": 90.0, "gravity": 0.2,
 		"magazine": 7, "reload": 2.0, "start": 21, "max": 42, "kick": 0.11, "sound": "magnum",
 		"spread": 0.003, "run": 0.045, "bloom": 0.016, "bloom_max": 0.05, "climb": 0.028, "rest": Vector3(0.25, -0.2, -0.45),
 	},
 	# Eight pellets in a cone: deadly close by, weak from far away.
 	"shotgun": {
 		"name": "Fusil à pompe", "the": "le fusil à pompe", "slot": 3, "damage": 14, "pierce": 0.5, "pellets": 8, "cone": 0.06,
-		"interval": 0.95, "speed": 80.0, "gravity": 0.2,
+		"pace": 0.92, "interval": 0.95, "speed": 80.0, "gravity": 0.2,
 		"magazine": 8, "reload": 3.0, "start": 16, "max": 32, "kick": 0.15, "sound": "shotgun",
 		"run": 0.02, "climb": 0.04, "rest": Vector3(0.24, -0.22, -0.44),
 	},
 	"ak47": {
-		"name": "AK-47", "the": "l'AK-47", "slot": 3, "damage": 34, "pierce": 0.78, "interval": 0.1, "speed": 110.0, "gravity": 0.1,
+		"name": "AK-47", "the": "l'AK-47", "slot": 3, "damage": 34, "pierce": 0.78, "pace": 0.88, "through": 1.5, "after": 0.65, "interval": 0.1, "speed": 110.0, "gravity": 0.1,
 		"magazine": 30, "reload": 2.5, "start": 60, "max": 120, "kick": 0.045, "sound": "ak47",
 		"spread": 0.004, "run": 0.07, "bloom": 0.0045, "bloom_max": 0.045, "climb": 0.011, "drift": 0.032,
 		"rest": Vector3(0.24, -0.22, -0.44),
 	},
 	"m4": {
-		"name": "M4", "the": "le M4", "slot": 3, "damage": 26, "pierce": 0.7, "interval": 0.09, "speed": 120.0, "gravity": 0.1,
+		"name": "M4", "the": "le M4", "slot": 3, "damage": 26, "pierce": 0.7, "pace": 0.92, "through": 1.3, "after": 0.55, "interval": 0.09, "speed": 120.0, "gravity": 0.1,
 		"magazine": 30, "reload": 2.3, "start": 60, "max": 120, "kick": 0.03, "sound": "m4",
 		"spread": 0.003, "run": 0.055, "bloom": 0.0032, "bloom_max": 0.032, "climb": 0.0075, "drift": 0.018,
 		"rest": Vector3(0.24, -0.22, -0.44),
 	},
 	"smg": {
-		"name": "Mitraillette", "the": "la mitraillette", "slot": 3, "damage": 15, "pierce": 0.6, "interval": 0.075, "speed": 70.0, "gravity": 0.2,
+		"name": "Mitraillette", "the": "la mitraillette", "slot": 3, "damage": 15, "pierce": 0.6, "through": 0.4, "after": 0.4, "interval": 0.075, "speed": 70.0, "gravity": 0.2,
 		"magazine": 30, "reload": 2.0, "start": 90, "max": 180, "kick": 0.025, "sound": "smg",
 		"spread": 0.009, "run": 0.018, "bloom": 0.0018, "bloom_max": 0.022, "climb": 0.0045, "drift": 0.012,
 		"rest": Vector3(0.22, -0.2, -0.4),
 	},
 	"sniper": {
-		"name": "Sniper", "the": "le sniper", "slot": 3, "damage": 100, "pierce": 1.0, "interval": 1.2, "speed": 320.0, "gravity": 0.0,
+		"name": "Sniper", "the": "le sniper", "slot": 3, "damage": 100, "pierce": 1.0, "pace": 0.84, "through": 2.5, "after": 0.8, "interval": 1.2, "speed": 320.0, "gravity": 0.0,
 		"magazine": 5, "reload": 2.4, "start": 10, "max": 30, "kick": 0.14, "sound": "sniper",
 		"spread": 0.06, "run": 0.12, "climb": 0.035, "rest": Vector3(0.26, -0.25, -0.5),
 	},
@@ -137,6 +139,10 @@ var killed_by: Node3D
 var killed_by_headshot := false
 ## The last weapon that hurt you (for the kill feed).
 var hit_by := ""
+## Where that hit landed (see economy.gd) and the share of it left after going
+## through cover: read by the next take_damage(), then back to normal.
+var hit_zone := Economy.Zone.CHEST
+var hit_share := 1.0
 ## During the freeze time at the start of a round: can look around, not move or shoot.
 var frozen := false
 ## Planting or defusing the bomb: same as frozen, for as long as it lasts.
@@ -281,7 +287,7 @@ func _physics_process(delta: float) -> void:
 	var direction := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
 	var walking := Input.is_action_pressed("walk") or input.length() < 0.6
 	var pace := CROUCH_SPEED if crouched else (WALK_SPEED if walking else 1.0)
-	var move_speed := speed * minf(pace, 0.6 if scoped else 1.0)
+	var move_speed: float = speed * WEAPONS[current].get("pace", 1.0) * minf(pace, 0.6 if scoped else 1.0)
 	if direction:
 		velocity.x = direction.x * move_speed
 		velocity.z = direction.z * move_speed
@@ -970,7 +976,11 @@ func notify_hit(headshot: bool, killed: bool) -> void:
 func take_damage(amount: int, attacker: Node3D = null, headshot := false, pierce := 0.5) -> void:
 	if health <= 0:
 		return
-	var lost := Economy.hurt(purse, amount, headshot, pierce)
+	var zone := hit_zone
+	var share := hit_share
+	hit_zone = Economy.Zone.CHEST
+	hit_share = 1.0
+	var lost := Economy.hurt(purse, amount, headshot, pierce, zone, share)
 	set_gear(purse.get("armor", 0), helmet, kit)
 	set_health(maxi(health - lost, 0), attacker, headshot)
 

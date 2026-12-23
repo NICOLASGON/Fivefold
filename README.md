@@ -232,7 +232,13 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   chez les rouges, deux attaquent, un défend, deux patrouillent. Un porteur de drapeau court vers sa base
   en tirant, un attaquant avance vers le drapeau adverse sans s'arrêter pour se battre ; quand leur drapeau est pris ou au sol, les soldats (sauf les attaquants éloignés) courent le récupérer ;
   les attaquants couvrent un coéquipier porteur.
-- 100 points de vie pour tout le monde. Tir à la tête : mortel sans casque.
+- 100 points de vie pour tout le monde. Tir à la tête : mortel sans casque. Ventre : dégâts × 1,25. Jambes : × 0,75,
+  mais le gilet ne les protège pas (`ZONE_DAMAGE` dans `scripts/economy.gd`). Un plomb ou une explosion
+  ne compte jamais comme un tir à la tête.
+- Tirs à travers les obstacles (`through` et `after` dans `scripts/player.gd`) : l'AK-47, le M4 et le magnum traversent une caisse
+  ou un garde-corps, le sniper deux caisses, la mitraillette seulement un garde-corps ; le pistolet et le fusil à pompe rien.
+  La balle y perd de 20 à 60 % de sa force à chaque fois, et ne tue plus d'office à la tête. Les murs et les blocs arrêtent tout.
+- Vitesse selon l'arme en main, soldats IA compris (`pace`) : fusil à pompe et M4 92 %, AK-47 88 %, sniper 84 %, les autres 100 %.
 - Précision : bien viser demande de s'arrêter. Courir ou sauter ouvre beaucoup le tir, marcher un peu, un genou à terre
   le resserre. Chaque balle d'une rafale ajoute de la dispersion et tire la visée vers le haut, puis de gauche à droite,
   toujours de la même façon ; tout revient en place après la rafale. Le réticule s'ouvre jusqu'où la balle peut aller.

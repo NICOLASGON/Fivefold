@@ -397,6 +397,7 @@ func _build_ramp(cells: Array[Vector2i], step: Vector2i) -> void:
 			center + side * edge * (CELL / 2.0 - RAIL_THICKNESS / 2.0) + Vector3(0, UPPER_HEIGHT / 2.0 + RAIL_HEIGHT / 2.0, 0) + slope_dir * 0.6,
 			Surfaces.get_material(Surfaces.METAL))
 		rail.basis = tilt
+		rail.set_meta("thin", true)  # shots can go through
 	var rect_center := Vector2(center.x, center.z)
 	var rect_size := Vector2(run, CELL) if along_x else Vector2(CELL, run)
 	ramps.append({"rect": Rect2(rect_center - rect_size / 2.0, rect_size), "step": step})
@@ -424,8 +425,9 @@ func _build_railings() -> void:
 					mid += Vector3(dir.x, 0, dir.y) * (CELL / 2.0 - RAIL_THICKNESS / 2.0)
 					mid.y = UPPER_HEIGHT + RAIL_HEIGHT / 2.0
 					var span := (i - start) * CELL
-					_static_box(Vector3(span, RAIL_HEIGHT, RAIL_THICKNESS) if dir.x == 0 else Vector3(RAIL_THICKNESS, RAIL_HEIGHT, span),
+					var rail := _static_box(Vector3(span, RAIL_HEIGHT, RAIL_THICKNESS) if dir.x == 0 else Vector3(RAIL_THICKNESS, RAIL_HEIGHT, span),
 						mid, material)
+					rail.set_meta("thin", true)
 					start = -1
 
 

@@ -36,6 +36,10 @@ var color := Color.WHITE
 var health := MAX_HEALTH
 ## The last weapon that hurt them (for the kill feed).
 var hit_by := ""
+## Where that hit landed (see economy.gd) and the share of it left after going
+## through cover: read by the next take_damage(), then back to normal.
+var hit_zone := Economy.Zone.CHEST
+var hit_share := 1.0
 var size := 1.0
 var active := false
 var spotted_until := 0.0
@@ -214,15 +218,19 @@ func is_headshot(point: Vector3, direction: Vector3) -> bool:
 func take_damage(amount: int, headshot := false, direction := Vector3.ZERO, attacker: Node3D = null, pierce := 0.5) -> bool:
 	if health <= 0:
 		return false
+	var zone := hit_zone
+	var share := hit_share
+	hit_zone = Economy.Zone.CHEST
+	hit_share = 1.0
 	_material.albedo_color = Color.WHITE
 	_flash_left = 0.08
 	if not Net.is_authority():
-		Net.send_hit(slot, amount, headshot, direction)
-		return headshot or amount >= health
+		Net.send_hit(slot, amount, headshot, direction, zone, share)
+		return (headshot and share >= 1.0) or amount * Economy.ZONE_DAMAGE[zone] * share >= health
 	# AI soldiers don't one-shot players, on this machine or another.
 	if headshot and is_instance_valid(attacker) and not attacker.human:
 		headshot = false
-	health = maxi(health - Economy.hurt(purse, amount, headshot, pierce), 0)
+	health = maxi(health - Economy.hurt(purse, amount, headshot, pierce, zone, share), 0)
 	if health > 0:
 		Net.send_health(peer, health, purse.get("armor", 0))
 		return false

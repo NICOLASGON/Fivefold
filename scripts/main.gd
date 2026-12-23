@@ -1835,7 +1835,7 @@ func net_client_shot(peer: int, weapon: int, from: Vector3, velocity: Vector3) -
 	Net.send_shot(body.slot, weapon, from, velocity, peer)
 
 
-func net_client_hit(peer: int, slot: int, damage: int, headshot: bool, direction: Vector3) -> void:
+func net_client_hit(peer: int, slot: int, damage: int, headshot: bool, direction: Vector3, zone: int, share: float) -> void:
 	var attacker := _puppet_of(peer)
 	var body: Node3D = _bodies.get(slot) if is_instance_valid(_bodies.get(slot)) else null
 	if attacker == null or body == null or body == attacker or not body.is_alive() or attacker.shots.get(damage, 0) <= 0:
@@ -1848,6 +1848,8 @@ func net_client_hit(peer: int, slot: int, damage: int, headshot: bool, direction
 		if PlayerScript.WEAPONS[kind].get("damage", 0) == damage:
 			pierce = PlayerScript.WEAPONS[kind].pierce
 			body.hit_by = kind
+	body.hit_zone = zone
+	body.hit_share = share
 	if body == _player:
 		_player.take_damage(damage, attacker, headshot, pierce)
 	else:

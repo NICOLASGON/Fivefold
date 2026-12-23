@@ -85,6 +85,10 @@ var spotted_until := 0.0
 var health := MAX_HEALTH
 ## The last weapon that hurt this soldier (for the kill feed).
 var hit_by := ""
+## Where that hit landed (see economy.gd) and the share of it left after going
+## through cover: read by the next take_damage(), then back to normal.
+var hit_zone := Economy.Zone.CHEST
+var hit_share := 1.0
 var size := 1.0
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -376,8 +380,13 @@ func _combat_move(delta: float) -> void:
 	var side := forward.cross(Vector3.UP) * _strafe
 	var approach := (1.2 if close else 0.6) if to.length() > (7.0 if close else 22.0) else (-0.3 if to.length() < 5.0 else 0.0)
 	var direction := (side + forward * approach).normalized()
-	velocity.x = direction.x * SPEED * 0.55
-	velocity.z = direction.z * SPEED * 0.55
+	velocity.x = direction.x * _speed() * 0.55
+	velocity.z = direction.z * _speed() * 0.55
+
+
+## Heavy weapons slow down.
+func _speed() -> float:
+	return SPEED * PlayerScript.WEAPONS[weapon].get("pace", 1.0)
 
 
 ## Follows the navigation path to `point`. Returns false once there.
@@ -398,8 +407,8 @@ func _walk_to(point: Vector3, delta: float, speed_factor: float, face := true) -
 		direction = (direction + direction.cross(Vector3.UP) * _detour_side * 2.0).normalized()
 	if face:
 		_face(global_position + direction)
-	velocity.x = direction.x * SPEED * speed_factor
-	velocity.z = direction.z * SPEED * speed_factor
+	velocity.x = direction.x * _speed() * speed_factor
+	velocity.z = direction.z * _speed() * speed_factor
 	return true
 
 
@@ -1040,7 +1049,11 @@ static func hits_head(model: Node3D, feet: Vector3, point: Vector3, direction: V
 func take_damage(amount: int, headshot := false, direction := Vector3.ZERO, attacker: Node3D = null, pierce := 0.5) -> bool:
 	if health <= 0:
 		return false
-	health -= Economy.hurt(purse, amount, headshot, pierce)
+	var zone := hit_zone
+	var share := hit_share
+	hit_zone = Economy.Zone.CHEST
+	hit_share = 1.0
+	health -= Economy.hurt(purse, amount, headshot, pierce, zone, share)
 	_material.albedo_color = Color.WHITE
 	_flash_time = 0.08
 	# Being shot by an opponent: look where it came from.
