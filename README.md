@@ -329,7 +329,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   « Unstoppable », « Rampage » quand tu enchaînes les éliminations à moins de 10 s d'écart sans mourir
   (ta mort remet le compteur à zéro) ; sinon
   « First Blood » pour la première élimination de la manche, « Headshot » pour un tir à la tête,
-  ou « Elimination ». « You Died » à ta mort. Les tirs alliés ne comptent pas.
+  ou « Elimination ». « You Died » à ta mort. « Victory » quand ton équipe gagne une manche ou le match, « Mission Failed » quand elle perd. Les tirs alliés ne comptent pas.
 
 ## Structure
 - `main.tscn` + `scripts/main.gd` — scène principale, input map, lumière, caisses, déroulement des manches, réapparitions, spectateur.

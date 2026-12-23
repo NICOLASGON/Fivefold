@@ -1019,13 +1019,14 @@ func net_round_ended(winner: int, reason: String, who: int, score: Array) -> voi
 		_phase = Phase.MATCH_END
 		_timer = 8.0
 		_save_match(won)
-		Sfx.play("wave_clear" if won else "game_over")
+		Sfx.announce_after("announce_victory" if won else "announce_defeat")
 		_hud.show_message("Victoire" if won else "Défaite", "%s. Score final %d à %d, %d éliminations pour toi" % [
 			reason, _score[0], _score[1], _kills], winner)
 		return
 	_phase = Phase.ROUND_END
 	_timer = round_end_time
-	Sfx.play("wave_clear" if winner == mine else "game_over")
+	if winner >= 0:
+		Sfx.announce_after("announce_victory" if winner == mine else "announce_defeat")
 	_hud.show_message(title, reason, winner)
 
 

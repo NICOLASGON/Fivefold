@@ -15,8 +15,6 @@ const VOLUMES := {
 	"reload_out": -6.0,
 	"reload_in": -4.0,
 	"wave_start": -8.0,
-	"wave_clear": -9.0,
-	"game_over": -9.0,
 	"pickup_health": -6.0,
 	"pickup_ammo": -4.0,
 	"empty": -6.0,
@@ -61,7 +59,7 @@ const VOLUMES := {
 ## Announcer voice lines: assets/sfx/<name>_1.ogg (or .wav), played with announce().
 const VOICES := ["announce_first_blood", "announce_elimination", "announce_double",
 	"announce_triple", "announce_quadra", "announce_penta", "announce_you_died",
-	"announce_headshot"]
+	"announce_headshot", "announce_victory", "announce_defeat"]
 const VOICE_VOLUME := -3.0
 
 ## Radio messages: assets/sfx/radio/<voice>_<message>.ogg (made by
@@ -85,6 +83,7 @@ var _radio_queue: Array[Dictionary] = []
 var _radio_lines := {}
 var _voices := {}
 var _voice_player: AudioStreamPlayer
+var _next_voice := &""
 var _rng := RandomNumberGenerator.new()
 
 
@@ -97,7 +96,6 @@ func _ready() -> void:
 	_register("reload_out", _make_click(0.05, 3000.0))
 	_register("reload_in", _make_click(0.08, 1800.0))
 	_register("wave_start", _make_tone([[440.0, 440.0], [660.0, 660.0]], 0.14, 12.0))
-	_register("wave_clear", _load_takes("round_won", 1))
 	_register("pickup_health", _make_tone([[660.0, 660.0], [880.0, 990.0]], 0.09, 8.0))
 	_register("pickup_ammo", _make_click(0.06, 2400.0))
 	_register("headshot", _make_tone([[1500.0, 1500.0], [2000.0, 2100.0]], 0.07, 14.0))
@@ -120,7 +118,6 @@ func _ready() -> void:
 	_register("switch", _make_click(0.05, 1400.0))
 	_register("grenade_bounce", _make_click(0.06, 3400.0))
 	_register("pin", _make_click(0.09, 4200.0))
-	_register("game_over", _load_takes("round_lost", 1))
 	_register("flag_taken", _make_tone([[587.0, 587.0], [784.0, 784.0], [1175.0, 1175.0]], 0.1, 9.0))
 	_register("flag_alarm", _make_tone([[880.0, 880.0], [622.0, 622.0], [880.0, 880.0], [622.0, 622.0]], 0.13, 5.0))
 	_register("flag_return", _make_tone([[784.0, 784.0], [587.0, 660.0]], 0.12, 9.0))
@@ -152,6 +149,7 @@ func _ready() -> void:
 	_voice_player.bus = Settings.VOICE_BUS
 	_voice_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	_voice_player.volume_db = VOICE_VOLUME
+	_voice_player.finished.connect(_announce_next)
 	add_child(_voice_player)
 	_radio_player = AudioStreamPlayer.new()
 	_radio_player.bus = Settings.VOICE_BUS
@@ -193,6 +191,7 @@ func clear_ears() -> void:
 
 ## Announcer voice line. One voice at a time: a new line cuts the previous one.
 func announce(voice: StringName) -> void:
+	_next_voice = &""
 	var stream: AudioStream = _voices.get(voice)
 	if stream:
 		_voice_player.stream = stream
@@ -227,6 +226,18 @@ func _next_on_radio() -> void:
 			_radio_player.pitch_scale = next.pitch
 			_radio_player.play()
 			return
+
+
+## Said once the line being spoken (the elimination that won the round) is over.
+func announce_after(voice: StringName) -> void:
+	_next_voice = voice
+	if not _voice_player.playing:
+		_announce_next()
+
+
+func _announce_next() -> void:
+	if _next_voice != &"":
+		announce(_next_voice)
 
 
 ## The imported resource, or the file itself when the project was never
