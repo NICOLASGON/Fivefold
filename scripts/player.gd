@@ -116,6 +116,9 @@ const THROW_SPEED := 18.0
 const THROW_TIME := 0.35
 ## Pulling the pin of a grenade and drawing the arm back.
 const PIN_TIME := 0.3
+const DAZE_TIME := 6.0
+## How far the aim wanders at worst (radians).
+const DAZE_SWAY := 0.055
 ## The shot is seen through the scope for that long before the bolt is worked.
 const BOLT_DELAY := 0.15
 const SWITCH_TIME := 0.3
@@ -207,6 +210,11 @@ var _swing_left := 0.0
 var _kick := 0.0
 ## Shots of the burst going on; falls back to 0 once you let go.
 var _heat := 0.0
+## Stunned by a grenade: 1 at worst, back to 0 in DAZE_TIME seconds (the view:
+## hud.gd, the ears: sfx.gd), and what it has added to the aim so far (pitch, yaw).
+var dazed := 0.0
+var _daze_time := 0.0
+var _daze_sway := Vector2.ZERO
 var _since_shot := 10.0
 ## How much your own movement spoils the aim: 0 still, 1 running, more in the air.
 var _unsteady := 0.0
@@ -328,6 +336,7 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_footsteps.advance(self, get_real_velocity(), is_on_floor(), delta, true)
 	_update_aim(delta)
+	_update_daze(delta)
 
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if stick and not in_menu:
@@ -521,6 +530,7 @@ func reset_for_round(where: Vector3, yaw: float, fresh: bool) -> void:
 	camera.rotation.x = 0.0
 	velocity = Vector3.ZERO
 	_settle_aim()
+	_clear_daze()
 	_stand_up()
 	if _model == null:
 		_build_body()
@@ -966,6 +976,40 @@ func _recoil() -> Vector2:
 		weapon.get("drift", 0.0) * sin(maxf(_heat - DRIFT_AFTER, 0.0) * 0.45))
 
 
+## A grenade went off close by (0 to 1).
+func daze(strength: float) -> void:
+	if strength <= dazed:
+		return
+	dazed = strength
+	Sfx.ring(strength)
+
+
+func _clear_daze() -> void:
+	dazed = 0.0
+	_daze_sway = Vector2.ZERO
+	Sfx.clear_ears()
+
+
+## The aim wanders by itself, slowly, and ends up where it was.
+func _update_daze(delta: float) -> void:
+	if dazed <= 0.0:
+		return
+	dazed = maxf(dazed - delta / DAZE_TIME, 0.0)
+	_daze_time += delta
+	Sfx.muffle(smoothstep(0.0, 0.8, dazed))
+	var reach := DAZE_SWAY * dazed * camera.fov / Settings.fov
+	var wanted := Vector2(sin(_daze_time * 2.3) * 0.6, sin(_daze_time * 1.45)) * reach
+	var step := (wanted - _daze_sway) * minf(delta * 6.0, 1.0) if dazed > 0.0 else -_daze_sway
+	var before := camera.rotation.x
+	camera.rotation.x = clampf(before + step.x, deg_to_rad(-89.0), deg_to_rad(89.0))
+	rotate_y(step.y)
+	_daze_sway += Vector2(camera.rotation.x - before, step.y)
+
+
+func _exit_tree() -> void:
+	_clear_daze()
+
+
 func _settle_aim() -> void:
 	_heat = 0.0
 	_unsteady = 0.0
@@ -1089,6 +1133,7 @@ func set_health(value: int, attacker: Node3D = null, headshot := false) -> void:
 	Sfx.play("hurt")
 	if health == 0:
 		primed = false
+		_clear_daze()
 		_leave_corpse(attacker)
 		set_physics_process(false)
 		set_process_unhandled_input(false)

@@ -2074,6 +2074,14 @@ func net_hit_marker(headshot: bool, killed: bool) -> void:
 func net_grenade_exploded(at: Vector3) -> void:
 	Sfx.play_at("explosion", at, 1.35)
 	Explosion.fireball(self, at + Vector3(0, 0.3, 0), false)
+	# Those close by are stunned: you on your machine, the soldiers on the host.
+	if _player.is_alive():
+		_player.daze(Explosion.stun(get_tree(), at, _player.head_point()))
+	if not Net.is_authority():
+		return
+	for soldier: Node3D in get_tree().get_nodes_in_group("soldiers"):
+		if soldier.has_method("daze"):
+			soldier.daze(Explosion.stun(get_tree(), at, soldier.head_point()))
 
 
 ## A flash went off: dazzles the opponents of `team`, and whoever threw it.

@@ -65,6 +65,8 @@ var _canvas: Control
 var _glare: ColorRect
 var _glare_left := 0.0
 var _smoke: ColorRect
+var _daze: ColorRect
+var _daze_time := 0.0
 var _watching := ""
 var _watching_view := ""
 var _respawn_in := 0
@@ -80,6 +82,11 @@ var _message_id := 0
 
 
 func _ready() -> void:
+	# First of all: it bends the picture of the arena, not the visor.
+	_daze = _veil(Color.WHITE)
+	_daze.material = ShaderMaterial.new()
+	_daze.material.shader = preload("res://shaders/daze.gdshader")
+	_daze.visible = false
 	_smoke = _veil(Color(0.5, 0.51, 0.525))
 	_vignette = Vignette.new()
 	add_child(_vignette)
@@ -128,6 +135,7 @@ func _process(delta: float) -> void:
 	_glitch = move_toward(_glitch, 0.0, delta / 0.25)
 	_canvas.glitch = _glitch
 	var target := Vector2.ZERO
+	_show_daze(delta)
 	_canvas.primed = is_instance_valid(_player) and _player.primed
 	if is_instance_valid(_player) and delta > 0.0:
 		# The visor trails the head: it slides against a turn, and against a jump or a fall.
@@ -149,6 +157,19 @@ func _process(delta: float) -> void:
 	var pixel := maxf(get_tree().root.size.y / maxf(layout.y, 1.0), 0.01)
 	_canvas.pixel = pixel
 	_canvas.position = (_sway * pixel).round() / pixel
+
+
+## Stunned by a grenade: the view sways and blurs (see player.gd).
+func _show_daze(delta: float) -> void:
+	var amount: float = _player.dazed if is_instance_valid(_player) else 0.0
+	_daze.visible = amount > 0.0
+	if amount <= 0.0:
+		_daze_time = 0.0
+		return
+	_daze_time += delta
+	_daze.material.set_shader_parameter("amount", smoothstep(0.0, 1.0, amount))
+	_daze.material.set_shader_parameter("time", _daze_time)
+	_daze.material.set_shader_parameter("aspect", _daze.size.x / maxf(_daze.size.y, 1.0))
 
 
 ## Whose head the visor is on (for its inertia).

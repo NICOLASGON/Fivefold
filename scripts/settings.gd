@@ -7,6 +7,9 @@ signal changed
 
 const PATH := "user://settings.cfg"
 const VOICE_BUS := &"Voice"
+## Everything heard through your ears in the game, voices included: muffled when
+## a grenade stuns you (see Sfx.muffle). The menus and the ringing are not in it.
+const WORLD_BUS := &"World"
 const DEFAULTS := {
 	"mouse_sensitivity": 1.0,  # times the normal speed
 	"stick_sensitivity": 1.0,
@@ -36,7 +39,10 @@ var _save_left := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	AudioServer.add_bus()
+	AudioServer.set_bus_name(AudioServer.bus_count - 1, WORLD_BUS)
+	AudioServer.add_bus()
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, VOICE_BUS)
+	AudioServer.set_bus_send(AudioServer.bus_count - 1, WORLD_BUS)
 	var config := ConfigFile.new()
 	if config.load(PATH) == OK:
 		mouse_sensitivity = clampf(_number(config, "mouse_sensitivity"), 0.2, 3.0)

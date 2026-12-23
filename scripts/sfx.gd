@@ -26,6 +26,7 @@ const VOLUMES := {
 	"step": -13.0,
 	"flash": -3.0,
 	"ringing": -16.0,
+	"tinnitus": -15.0,
 	"smoke": -12.0,
 	"magnum": -5.0,
 	"shotgun": -4.0,
@@ -71,6 +72,13 @@ const RADIO_VOLUME := -3.0
 ## One speaks at a time: the others wait their turn, but not longer than this (seconds).
 const RADIO_PATIENCE := 4.0
 
+## Ears stunned by a grenade: how long they ring, and how dull the rest sounds
+## at worst (cutoff in Hz, and dB lost).
+const TINNITUS_TIME := 6.0
+const MUFFLED_HZ := 380.0
+const MUFFLED_DB := -9.0
+
+var _dullness: AudioEffectLowPassFilter
 var _players := {}
 var _radio_player: AudioStreamPlayer
 var _radio_queue: Array[Dictionary] = []
@@ -99,6 +107,7 @@ func _ready() -> void:
 	_register("step", _load_takes("step", 9))
 	_register("flash", _make_gun(0.35, 700.0, 160.0, 22.0, 20.0, 0.4))
 	_register("ringing", _make_tone([[3150.0, 3100.0]], 2.6, 1.6))
+	_register("tinnitus", _make_tinnitus())
 	_register("smoke", _make_hiss())
 	_register("magnum", _make_gun(0.38, 130.0, 38.0, 30.0, 11.0, 0.5))
 	_register("shotgun", _make_shotgun())
@@ -133,6 +142,12 @@ func _ready() -> void:
 	_register("ui_press", _make_click(0.05, 1700.0))
 	for sound: String in ["ui_move", "ui_press"]:
 		_players[sound].process_mode = Node.PROCESS_MODE_ALWAYS
+	for sound: String in ["ui_move", "ui_press", "ringing", "tinnitus"]:
+		_players[sound].bus = &"Master"
+	_dullness = AudioEffectLowPassFilter.new()
+	_dullness.db = AudioEffectFilter.FILTER_12DB
+	AudioServer.add_bus_effect(AudioServer.get_bus_index(Settings.WORLD_BUS), _dullness)
+	muffle(0.0)
 	_voice_player = AudioStreamPlayer.new()
 	_voice_player.bus = Settings.VOICE_BUS
 	_voice_player.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -154,6 +169,26 @@ func play(sound: StringName, pitch := 1.0) -> void:
 	if player:
 		player.pitch_scale = pitch
 		player.play()
+
+
+## Ears ringing after an explosion close by (0 to 1): the weaker, the later it
+## is taken up in its long fade.
+func ring(strength: float) -> void:
+	_players["tinnitus"].play((1.0 - clampf(strength, 0.0, 1.0)) * TINNITUS_TIME * 0.8)
+
+
+## How dull everything but the ringing sounds: 0 (as usual) to 1.
+func muffle(amount: float) -> void:
+	var bus := AudioServer.get_bus_index(Settings.WORLD_BUS)
+	AudioServer.set_bus_effect_enabled(bus, 0, amount > 0.0)
+	AudioServer.set_bus_volume_db(bus, MUFFLED_DB * amount)
+	_dullness.cutoff_hz = 18000.0 * pow(MUFFLED_HZ / 18000.0, amount)
+
+
+## Ears back to normal at once.
+func clear_ears() -> void:
+	_players["tinnitus"].stop()
+	muffle(0.0)
 
 
 ## Announcer voice line. One voice at a time: a new line cuts the previous one.
@@ -236,6 +271,7 @@ func play_at(sound: StringName, where: Vector3, pitch := 1.0, reach := 120.0, un
 		return
 	var player := AudioStreamPlayer3D.new()
 	player.stream = source.stream
+	player.bus = Settings.WORLD_BUS
 	player.volume_db = source.volume_db + 4.0
 	player.unit_size = unit
 	player.max_distance = reach
@@ -249,6 +285,7 @@ func play_at(sound: StringName, where: Vector3, pitch := 1.0, reach := 120.0, un
 func _register(sound: StringName, stream: AudioStream) -> void:
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
+	player.bus = Settings.WORLD_BUS
 	player.max_polyphony = 6
 	player.volume_db = VOLUMES.get(sound, 0.0)
 	add_child(player)
@@ -402,6 +439,18 @@ func _make_impact(duration: float, bright: float, rings: Array, decay: float) ->
 		for ring: Array in rings:
 			sample += sin(TAU * ring[0] * t) * exp(-t * ring[1]) * ring[2]
 		out[i] = sample * minf((duration - t) / 0.02, 1.0)
+	return _to_stream(out)
+
+
+## Ears ringing: two high notes that beat against each other, fading slowly.
+func _make_tinnitus() -> AudioStreamWAV:
+	var n := int(MIX_RATE * TINNITUS_TIME)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / MIX_RATE
+		var fade := minf(t / 0.05, 1.0) * pow(1.0 - t / TINNITUS_TIME, 1.6)
+		out[i] = (sin(TAU * 3520.0 * t) * 0.5 + sin(TAU * 3523.5 * t) * 0.3 + sin(TAU * 5870.0 * t) * 0.12) * fade
 	return _to_stream(out)
 
 

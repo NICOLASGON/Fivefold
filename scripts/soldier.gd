@@ -109,6 +109,8 @@ var _throw_left := 0.0
 var _thrown := "grenade"
 ## Dazzled by a flash: sees nothing, staggers.
 var _blind_left := 0.0
+## Stunned by a grenade: 1 at worst, back to 0 like the player.
+var _dazed := 0.0
 var _agent: NavigationAgent3D
 var _target: Node3D
 var _last_seen := Vector3.ZERO
@@ -238,6 +240,7 @@ func _physics_process(delta: float) -> void:
 	_grenade_wait -= delta
 	_throw_left = maxf(_throw_left - delta, 0.0)
 	_blind_left = maxf(_blind_left - delta, 0.0)
+	_dazed = maxf(_dazed - delta / PlayerScript.DAZE_TIME, 0.0)
 	_think -= delta
 	if _think <= 0.0:
 		_think = THINK_INTERVAL
@@ -352,9 +355,22 @@ func blind(seconds: float) -> void:
 	_strafe = [-1.0, 1.0].pick_random()
 
 
+## A grenade went off close by (0 to 1): slow to react, shoots wide, hears no
+## footsteps, and right next to it, staggers for a moment.
+func daze(strength: float) -> void:
+	if strength <= 0.0:
+		return
+	_dazed = maxf(_dazed, strength)
+	_reaction = maxf(_reaction, 0.9 * strength)
+	if strength > 0.6:
+		blind(1.2 * strength)
+
+
 ## An opponent runs nearby (see footsteps.gd): turns towards the noise, more or
 ## less. Seeing them, and shooting, comes after.
 func hear(from: Vector3) -> void:
+	if _dazed > 0.3:
+		return
 	if _now() > _heard_until - 0.6:
 		_heard = from + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
 	_heard_until = _now() + 1.2
@@ -1047,6 +1063,7 @@ func _try_fire() -> void:
 	var target_velocity: Vector3 = _target.get_real_velocity() if _target.has_method("get_real_velocity") else Vector3.ZERO
 	if Vector2(target_velocity.x, target_velocity.z).length() > 2.0:
 		error *= 1.5
+	error *= 1.0 + 2.0 * _dazed
 	# Its aim trails behind someone who moves, more so from far away.
 	var trail: float = distance * TRAIL * 2.0 * randf() * skill.trail
 	if _has_scope():

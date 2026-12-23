@@ -162,6 +162,9 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   le sniper) et perd un point pour deux arrêtés. Casque : tant qu'il reste du gilet, une balle à la tête fait quatre fois
   ses dégâts au lieu de tuer ; on survit au pistolet, à la mitraillette et au M4, pas aux autres armes à balles puissantes
   (AK-47, magnum, mitrailleuse, Scout, sniper).
+- Souffle d'une grenade explosive : à moins de 12 m (à fond jusqu'à 3 m, bien moins derrière un mur), tes oreilles sifflent, les autres sons
+  sont étouffés, la vue tangue, se dédouble et se brouille, et ta visée dérive, pendant 6 s au plus. Tes coéquipiers et toi le subissez aussi, même sans dégâts.
+  Les soldats IA étourdis réagissent plus tard, tirent moins juste et n'entendent plus les pas ; tout près, ils titubent un instant.
 - Flash : aveugle les adversaires (et toi) qui la voient éclater, jusqu'à 26 m ; un mur, de la fumée ou tourner le dos protègent.
   Les soldats IA aveuglés titubent sans tirer. Fumigène (`scripts/smoke.gd`) : un nuage de 7 m de rayon et 5 m de haut pendant 15 s ;
   personne ne voit au travers, soldats IA compris, mais les balles passent.

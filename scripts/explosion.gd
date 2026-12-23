@@ -34,6 +34,25 @@ static func glint(parent: Node, at: Vector3) -> void:
 	tween.chain().tween_callback(light.queue_free)
 
 
+## How much a grenade going off at `at` stuns someone whose head is at `head`: 1
+## up to STUN_NEAR metres, down to 0 at STUN_FAR, much less behind a wall.
+## Teammates of the thrower feel it as well, even though it doesn't hurt them.
+const STUN_NEAR := 3.0
+const STUN_FAR := 12.0
+static func stun(tree: SceneTree, at: Vector3, head: Vector3) -> float:
+	var strength := clampf((STUN_FAR - head.distance_to(at)) / (STUN_FAR - STUN_NEAR), 0.0, 1.0)
+	if strength <= 0.0:
+		return 0.0
+	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.2, head)
+	var bodies: Array[RID] = []
+	for body: CollisionObject3D in tree.get_nodes_in_group("combatants") + tree.get_nodes_in_group("grenades"):
+		bodies.append(body.get_rid())
+	query.exclude = bodies
+	if not tree.root.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+		strength *= 0.35
+	return strength if strength > 0.08 else 0.0
+
+
 ## Everyone alive within `radius` of `at` is hurt, less the farther away, and
 ## killed within `kill_radius`. The `attacker` gets the credit. Those of
 ## `spare_team` (if not -1) are spared, the attacker excepted. With
