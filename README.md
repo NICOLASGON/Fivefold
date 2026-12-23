@@ -299,6 +299,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - `scripts/shop.gd` — boutique (touche B).
 - `scripts/grenade.gd` — grenade lancée (rebonds, roulement freiné) : explosive, flash ou fumigène.
 - `scripts/smoke.gd` — nuage du fumigène, et ce qu'il cache.
+- `shaders/smoke.gdshader` — aspect du nuage : fumée en volume, éclairée par le soleil.
 - `scripts/explosion.gd` — effet d'explosion et dégâts de souffle, partagés par la bombe et les grenades.
 - `scripts/main_menu.gd` — écran de départ : mode, carte, accès au réseau, aux réglages et aux commandes ; devient le salon en réseau.
 - `scripts/menu_shell.gd` — cadre commun de l'écran de départ et du menu pause : panneau, navigation, confirmations, aide des touches.

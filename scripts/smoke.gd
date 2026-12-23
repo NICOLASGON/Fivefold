@@ -12,14 +12,30 @@ const LASTS := 15.0
 const FADE := 2.5
 ## Metres of cloud between two points beyond which they can't see each other.
 const OPAQUE := 1.0
-const PUFFS := 260
-const PUFF_SIZE := 3.4
+const SHADER := preload("res://shaders/smoke.gdshader")
+const BOUNDS := 1.25  # as in the shader: the billows stick out a little
 
-static var _puff: Texture2D
+static var _noise: NoiseTexture3D
 
 var _age := 0.0
-var _material: StandardMaterial3D
-var _cloud: MultiMeshInstance3D
+var _material: ShaderMaterial
+var _cloud: MeshInstance3D
+
+
+## Computes the billows, in the background: call it before the first grenade.
+static func warm_up() -> void:
+	if _noise != null:
+		return
+	var billows := FastNoiseLite.new()
+	billows.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	billows.frequency = 0.045
+	billows.fractal_octaves = 4
+	_noise = NoiseTexture3D.new()
+	_noise.width = 64
+	_noise.height = 64
+	_noise.depth = 64
+	_noise.seamless = true
+	_noise.noise = billows
 
 
 ## `at`: where the grenade lies.
@@ -77,49 +93,18 @@ func _grown() -> float:
 
 func _ready() -> void:
 	add_to_group("smokes")
-	if _puff == null:
-		var gradient := Gradient.new()
-		gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-		gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.75), Color(1, 1, 1, 0)])
-		var texture := GradientTexture2D.new()
-		texture.gradient = gradient
-		texture.fill = GradientTexture2D.FILL_RADIAL
-		texture.fill_from = Vector2(0.5, 0.5)
-		texture.fill_to = Vector2(1.0, 0.5)
-		_puff = texture
-	_material = StandardMaterial3D.new()
-	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	_material.billboard_keep_scale = true
-	_material.vertex_color_use_as_albedo = true
-	_material.vertex_color_is_srgb = true
-	_material.albedo_texture = _puff
-	_material.proximity_fade_enabled = true
-	_material.proximity_fade_distance = 0.5
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * PUFF_SIZE
-	quad.material = _material
-	var puffs := MultiMesh.new()
-	puffs.transform_format = MultiMesh.TRANSFORM_3D
-	puffs.use_colors = true
-	puffs.mesh = quad
-	puffs.instance_count = PUFFS
-	for i in PUFFS:
-		# Evenly spread through the ball, a little denser near its surface.
-		var height := 1.0 - 2.0 * (i + 0.5) / PUFFS
-		var turn := i * 2.39996
-		var out := Vector3(cos(turn) * sqrt(1.0 - height * height), height, sin(turn) * sqrt(1.0 - height * height))
-		var at := out * pow(randf_range(0.05, 1.0), 0.4) * Vector3(RADIUS - 1.0, HEIGHT - 1.0, RADIUS - 1.0)
-		puffs.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * randf_range(0.8, 1.15)), at))
-		# Lighter above, as if lit by the sky.
-		var tone := 0.5 + 0.2 * at.y / HEIGHT + randf_range(-0.07, 0.07)
-		puffs.set_instance_color(i, Color(tone, tone * 1.02, tone * 1.05))
-	_cloud = MultiMeshInstance3D.new()
-	_cloud.multimesh = puffs
+	warm_up()
+	_material = ShaderMaterial.new()
+	_material.shader = SHADER
+	_material.set_shader_parameter("noise", _noise)
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE * 2.0 * BOUNDS
+	box.material = _material
+	_cloud = MeshInstance3D.new()
+	_cloud.mesh = box
 	_cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_cloud.scale = Vector3.ONE * 0.05
 	add_child(_cloud)
+	_draw_cloud()
 
 
 func _physics_process(delta: float) -> void:
@@ -127,6 +112,12 @@ func _physics_process(delta: float) -> void:
 	if _age >= LASTS:
 		queue_free()
 		return
-	_cloud.scale = Vector3.ONE * maxf(_grown(), 0.05)
-	_cloud.rotation.y += delta * 0.05
-	_material.albedo_color.a = density()
+	_draw_cloud()
+
+
+func _draw_cloud() -> void:
+	var size := Vector3(RADIUS, HEIGHT, RADIUS) * maxf(_grown(), 0.05)
+	_cloud.scale = size
+	_material.set_shader_parameter("size", size)
+	_material.set_shader_parameter("thickness", density())
+	_material.set_shader_parameter("age", _age)

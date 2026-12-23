@@ -186,6 +186,7 @@ func _ready() -> void:
 		add_child(preload("res://scripts/mac_click.gd").new())
 	_setup_environment()
 	Models.warm_up()  # sculpt the soldier model once now, not on the first spawn
+	Smoke.warm_up()
 	if Net.online:
 		map = Net.lobby_map
 	if not LevelScript.MAPS.has(map):
