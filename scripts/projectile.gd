@@ -12,6 +12,9 @@ const Economy := preload("res://scripts/economy.gd")
 const HIPS := 0.88
 const WAIST := 1.1
 
+const STREAK := 9.0  # metres of light behind a shot
+const MUZZLE_GAP := 0.6
+
 var velocity := Vector3.ZERO
 var shooter: CollisionObject3D
 ## Bodies the shot goes through (the shooter itself): teammates can be hit.
@@ -32,6 +35,8 @@ var weapon := ""
 var through := 0.0
 var after := 0.5
 var share := 1.0
+var _flown := 0.0  # metres
+var _streak: MeshInstance3D
 
 
 ## Someone fires the weapon `kind` (`stats`: its line of player.gd's WEAPONS): one projectile, or
@@ -66,19 +71,42 @@ func _ready() -> void:
 	add_to_group("projectiles")
 	if exclude.is_empty() and shooter:
 		exclude = [shooter.get_rid()]
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.05
-	sphere.height = 0.1
+	_streak = MeshInstance3D.new()
+	var line := BoxMesh.new()
+	line.size = Vector3(0.012, 0.012, 1.0)
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(1.0, 0.8, 0.3)
+	material.albedo_color = Color(1.0, 0.8, 0.4, 0.55)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.emission_enabled = true
 	material.emission = Color(1.0, 0.7, 0.2)
-	material.emission_energy_multiplier = 3.0
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = sphere
-	mesh.material_override = material
-	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mesh)
+	material.emission_energy_multiplier = 1.2
+	_streak.mesh = line
+	_streak.material_override = material
+	_streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_streak.visible = false
+	add_child(_streak)
+
+
+## Too fast to be seen as a dot: a line of light behind it, never longer than
+## the way it has come, so that it doesn't start behind the muzzle.
+func _draw_streak() -> void:
+	var length := minf(_flown - MUZZLE_GAP, STREAK)
+	_streak.visible = length > 0.0
+	if not _streak.visible:
+		return
+	var ahead := velocity.normalized()
+	_streak.global_basis = Basis.looking_at(ahead, Vector3.UP if absf(ahead.y) < 0.99 else Vector3.RIGHT).scaled_local(Vector3(1, 1, length))
+	_streak.global_position = global_position - ahead * length / 2.0
+
+
+## Reached something: the line stays up to there for a moment, or short shots
+## would never be seen.
+func _stop(at: Vector3) -> void:
+	set_physics_process(false)
+	_flown += global_position.distance_to(at)
+	global_position = at
+	_draw_streak()
+	get_tree().create_timer(0.04).timeout.connect(queue_free)
 
 
 func _physics_process(delta: float) -> void:
@@ -99,7 +127,7 @@ func _physics_process(delta: float) -> void:
 		if _goes_through(body, hit.position):
 			return
 		if harmless and not body is RigidBody3D:
-			queue_free()
+			_stop(hit.position)
 			return
 		var attacker: Node3D = shooter if is_instance_valid(shooter) else null
 		if "hit_by" in body:
@@ -117,10 +145,12 @@ func _physics_process(delta: float) -> void:
 			body.take_damage(damage, attacker, false, pierce)
 		elif body is RigidBody3D and not body.freeze:
 			body.apply_impulse(velocity.normalized() * impulse, hit.position - body.global_position)
-		queue_free()
+		_stop(hit.position)
 		return
 
+	_flown += from.distance_to(to)
 	global_position = to
+	_draw_streak()
 
 
 ## Which part of the body a shot at `point` goes to: its height where it
@@ -155,6 +185,7 @@ func _goes_through(body: Object, point: Vector3) -> bool:
 	if out.is_empty() or out.collider != body or out.normal == Vector3.ZERO:
 		return false  # the far side is still inside it: too thick
 	through -= point.distance_to(out.position)
+	_flown += global_position.distance_to(out.position)
 	share *= after
 	exclude = exclude.duplicate()  # shared with nobody else
 	exclude.append(body.get_rid())

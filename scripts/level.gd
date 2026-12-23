@@ -236,6 +236,7 @@ const MAPS := {
 	"small": {"name": "Petite arène", "ground": SMALL_GROUND, "upper": SMALL_UPPER},
 	"depot": {"name": "Dépôt", "ground": DEPOT_GROUND, "upper": DEPOT_UPPER},
 }
+const PILE := 1.05  # half the width of a pile of crates
 const DEFAULT_MAP := "large"
 const FLOOR_CHARS := ".nsFfAB"
 const RAMP_STEP := {"^": Vector2i(0, -1), "v": Vector2i(0, 1), "<": Vector2i(-1, 0), ">": Vector2i(1, 0)}
@@ -638,5 +639,16 @@ func _bake_navigation() -> void:
 	# Characters cannot step up ledges, only walk up slopes: keep this low.
 	nav_mesh.agent_max_climb = 0.25
 	nav_mesh.agent_max_slope = 35.0
+	# The crates can move, so they are no static colliders: without this, the
+	# paths would run straight through the piles.
+	for pile in crate_piles:
+		var around := NavigationObstacle3D.new()
+		around.affect_navigation_mesh = true
+		around.avoidance_enabled = false
+		around.height = 2.0
+		around.vertices = PackedVector3Array([Vector3(-PILE, 0, -PILE), Vector3(PILE, 0, -PILE),
+			Vector3(PILE, 0, PILE), Vector3(-PILE, 0, PILE)])
+		around.position = pile
+		_nav_region.add_child(around)
 	_nav_region.navigation_mesh = nav_mesh
 	_nav_region.bake_navigation_mesh(false)

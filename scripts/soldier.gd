@@ -21,6 +21,8 @@ const BombScript := preload("res://scripts/bomb.gd")
 const HudCanvas := preload("res://scripts/hud_canvas.gd")
 
 const MAX_HEALTH := 100
+const TRAIL := 0.008  # seconds its aim is late on a moving target, per metre (on average)
+const SHOVE := 3.0  # m/s given to a crate in the way
 const SPEED := 4.2
 const SIGHT_RANGE := 60.0
 const FOV_COS := 0.42  # ~130° field of view
@@ -836,8 +838,21 @@ func _update_stuck(wants_to_move: bool, delta: float) -> void:
 	if moved < SPEED * _stuck_clock * 0.3:
 		_detour_side = -_detour_side if _detour_time > 0.0 else [-1.0, 1.0].pick_random()
 		_detour_time = 0.8
+		_shove_crates()
 	_stuck_clock = 0.0
 	_stuck_anchor = global_position
+
+
+## Held up by crates knocked out of their pile: shoulders them out of the way.
+func _shove_crates() -> void:
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		var crate := hit.get_collider() as RigidBody3D
+		if crate == null or crate.freeze or absf(hit.get_normal().y) > 0.7:
+			continue
+		var away := -hit.get_normal()
+		away.y = 0.0
+		crate.apply_central_impulse(away.normalized() * crate.mass * SHOVE)
 
 
 func _animate(delta: float) -> void:
@@ -992,11 +1007,15 @@ func _try_fire() -> void:
 	var target_velocity: Vector3 = _target.get_real_velocity() if _target.has_method("get_real_velocity") else Vector3.ZERO
 	if Vector2(target_velocity.x, target_velocity.z).length() > 2.0:
 		error *= 1.5
+	# Its aim trails behind someone who moves, more so from far away.
+	var trail := distance * TRAIL * 2.0 * randf()
 	if weapon == "sniper":
 		error *= 0.35
+		trail *= 0.35
 	if Vector2(velocity.x, velocity.z).length() > 3.0:
 		error *= 1.6  # shooting on the run
 	aim += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * error * randf()
+	aim -= target_velocity * trail
 	# Friendly fire is on: hold fire while a teammate is in the line of fire.
 	if _ally_in_line(from, aim):
 		_ammo += 1

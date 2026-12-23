@@ -95,6 +95,7 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
 - Capture du drapeau : les bleus partent du sud, les rouges du nord, et réapparaissent dans leur zone de départ.
 - Bombe : les attaquants partent toujours du sud et les défenseurs du nord ; les équipes changent de côté à la mi-temps.
 - Un maillage de navigation est calculé au lancement (moins d'une seconde) sur les deux niveaux.
+  Il contourne les piles de caisses ; un soldat IA bloqué par une caisse déplacée la bouscule.
   La minicarte montre l'étage en plus clair, les endroits couverts plus sombres, les rampes en orange avec une flèche
   vers le haut, et un anneau blanc autour de ceux qui sont à l'étage.
 
@@ -253,6 +254,9 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - Précision : bien viser demande de s'arrêter. Courir ou sauter ouvre beaucoup le tir, marcher un peu, un genou à terre
   le resserre. Chaque balle d'une rafale ajoute de la dispersion et tire la visée vers le haut, puis de gauche à droite,
   toujours de la même façon ; tout revient en place après la rafale. Le réticule s'ouvre jusqu'où la balle peut aller.
+- Vitesse des balles (`speed`) : de 380 m/s au pistolet à 900 m/s au sniper, soit moins d'un dixième de seconde
+  environ pour 40 m : on vise la cible, sans anticiper. Un trait lumineux montre leur passage. Les soldats IA visent
+  un peu en retard quelqu'un qui bouge (`TRAIL` dans `scripts/soldier.gd`), d'autant plus qu'il est loin.
 - Bruits de pas (`scripts/footsteps.gd`) : courir et retomber d'un saut s'entendent jusqu'à 26 m, et un soldat IA
   adverse à moins de 13 m se tourne vers le bruit. Marcher (Maj) ou s'agenouiller est silencieux.
 - Armes du joueur :
@@ -288,7 +292,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 ## Structure
 - `main.tscn` + `scripts/main.gd` — scène principale, input map, lumière, caisses, déroulement des manches, réapparitions, spectateur.
 - `scripts/player.gd` — contrôleur FPS et armes (`WEAPONS` : dégâts, cadence, chargeur, recul).
-- `scripts/projectile.gd` — projectile (raycast par frame, pousse les RigidBody3D).
+- `scripts/projectile.gd` — projectile (raycast par frame, pousse les RigidBody3D, trait lumineux).
 - `scripts/level.gd` — carte sur deux niveaux (murs, étage, rampes, garde-corps, blocs, éclairage), navigation, points d'apparition.
 - `scripts/soldier.gd` — soldat IA des deux équipes (perception, déplacements, tir, rôles autour des drapeaux).
 - `scripts/flag.gd` — drapeau d'une équipe (prise, port, perte, retour, capture) et sa base.
