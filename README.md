@@ -1,7 +1,7 @@
 # FpsGame — prototype FPS Godot 4
 
 Tout est généré en code (GDScript) : entrées, arène, caisses physiques, joueur, armes, grenades, réticule, drapeaux, bombe.
-Seuls le corps des soldats (`assets/characters`), les armes et la bombe (`assets/weapons`), modélisés dans Blender, les voix de l'annonceur (`assets/sfx`) et les polices du HUD (`assets/fonts`) sont des fichiers ;
+Seuls le corps des soldats (`assets/characters`), les armes et la bombe (`assets/weapons`), modélisés dans Blender, les voix de l'annonceur et quelques bruitages (`assets/sfx`) et les polices du HUD (`assets/fonts`) sont des fichiers ;
 les crédits et licences des voix et des polices sont dans le `CREDITS.md` de leur dossier.
 
 ## Lancer
@@ -302,7 +302,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   - haut centre, au-dessus du réticule : annonces (manche, décompte, prise et vol de drapeau, mort, fin de manche) ;
   - haut gauche :
   minicarte avec tes alliés et les ennemis repérés par ton équipe.
-- Sons : synthétisés en code au démarrage (`scripts/sfx.gd`, autoload `Sfx`), sons spatialisés pour les tirs des soldats.
+- Sons : synthétisés en code au démarrage (`scripts/sfx.gd`, autoload `Sfx`), sauf les pas, la pose et le désamorçage de la bombe et les fins de manche, enregistrés (`assets/sfx`), sons spatialisés pour les tirs des soldats.
 - Annonceur (mêmes voix que le projet `moba`, plus « Headshot ») : « Double Kill », « Triple Kill »,
   « Unstoppable », « Rampage » quand tu enchaînes les éliminations à moins de 10 s d'écart sans mourir
   (ta mort remet le compteur à zéro) ; sinon
@@ -363,4 +363,4 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   métal peint riveté, caisses en bois peint.
 - `scripts/sfx.gd` — effets sonores générés (tirs, couteau, impact, mort, dégâts, rechargement, manches, drapeaux,
   bips de la bombe, pose, désamorçage, explosion)
-  et voix de l'annonceur (`assets/sfx/announce_*`).
+  et enregistrements de `assets/sfx` (pas, bombe, fins de manche, voix de l'annonceur).

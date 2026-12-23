@@ -154,9 +154,8 @@ func work(who: Node3D, delta: float) -> bool:
 	return true
 
 
-## Heard while it goes on: a low electric buzz, at uneven intervals and
-## slowly rising, while it is being armed; the clicks of the tools while
-## it is being defused.
+## Heard while it goes on: the keys of the keypad, at uneven intervals, while
+## it is being armed; the clicks of the tools while it is being defused.
 func _make_work_sound(planting: bool, delta: float) -> void:
 	_work_sound -= delta
 	if _work_sound > 0.0:
@@ -164,10 +163,10 @@ func _make_work_sound(planting: bool, delta: float) -> void:
 	var at := worker.global_position + Vector3(0, 0.6, 0)
 	if planting:
 		_work_sound = randf_range(0.2, 0.42)
-		Sfx.play_at("bomb_arm", at, lerpf(0.85, 1.2, progress) * randf_range(0.97, 1.03))
+		Sfx.play_at("bomb_arm", at, randf_range(0.99, 1.01))
 	else:
-		_work_sound = randf_range(0.35, 0.55)
-		Sfx.play_at("bomb_defuse", at, randf_range(0.85, 1.15))
+		_work_sound = randf_range(0.45, 0.8)
+		Sfx.play_at("bomb_defuse", at, randf_range(0.93, 1.07))
 
 
 func _physics_process(delta: float) -> void:

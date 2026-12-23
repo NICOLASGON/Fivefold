@@ -1,7 +1,7 @@
 # Voix de l'annonceur
 
-Tous les autres sons du jeu sont synthétisés en code (`scripts/sfx.gd`). Seules les voix
-`announce_*` sont des fichiers, repris du projet `moba` (sauf « Headshot », pris dans le même pack).
+Les autres sons du jeu sont synthétisés en code (`scripts/sfx.gd`), sauf les bruitages décrits
+plus bas. Les voix `announce_*` sont reprises du projet `moba` (sauf « Headshot », pris dans le même pack).
 
 Elles viennent de **WARLORD - Video Game Announcer**, de **VoiceBosch** (SoundBiter),
 publié sous licence **CC-BY-SA 4.0** (https://creativecommons.org/licenses/by-sa/4.0/) :
@@ -24,3 +24,15 @@ CC-BY-SA 4.0.
 « You Died » (`announce_you_died_1.ogg`, joué à la mort du joueur) vient d'un autre pack du même
 auteur, **DRAGON - Announcer Audio Pack**, de **VoiceBosch** (SoundBiter), lui aussi sous licence
 **CC-BY-SA 4.0** : https://opengameart.org/node/162713. Il a été traité de la même façon.
+
+# Bruitages
+
+Tous ont été convertis en WAV mono (les jingles restent en stéréo), coupés et ramenés à un volume voisin.
+
+| Fichiers | Son | Origine | Licence |
+|---|---|---|---|
+| `step_1` à `step_9` | pas de bottes sur du béton | **swuing**, https://www.freesound.org/people/swuing/sounds/38873/, découpé par **congusbongus** : https://opengameart.org/content/footsteps-on-different-surfaces | **CC-BY 3.0** (https://creativecommons.org/licenses/by/3.0/), crédit obligatoire |
+| `bomb_arm_1`, `bomb_arm_2` | touche du clavier de la bombe (bip et clic mélangés) | **bart**, https://opengameart.org/content/interface-beeps, et **rubberduck**, https://opengameart.org/content/100-cc0-sfx-2 | CC0 |
+| `bomb_defuse_1` à `bomb_defuse_3` | outils, pendant le désamorçage | **qubodup**, https://opengameart.org/content/7-mechanical-clicks-and-buzzes | CC0 |
+| `bomb_defuse_4`, `bomb_defuse_5` | outils, pendant le désamorçage | **BMacZero**, https://opengameart.org/content/mechanical-sounds | CC0 |
+| `round_won_1`, `round_lost_1` | manche ou match gagné, perdu (0,35 s de silence en tête, pour laisser passer le signal de la bombe) | **MintoDog**, https://opengameart.org/content/sci-fi-puzzle-jingle-result | CC0 |

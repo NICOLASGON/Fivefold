@@ -1,6 +1,7 @@
 extends Node
-## Sound effects synthesised in code at startup (no audio files needed), plus
-## the announcer's voice lines (Ogg files in assets/sfx, see CREDITS.md there).
+## Sound effects, most of them synthesised in code at startup. The footsteps, the
+## work on the bomb, the end of a round and the announcer's voice lines are
+## recordings (assets/sfx, see CREDITS.md there).
 ## Registered as the "Sfx" autoload: call Sfx.play("shot") from anywhere.
 
 const MIX_RATE := 22050
@@ -14,15 +15,15 @@ const VOLUMES := {
 	"reload_out": -6.0,
 	"reload_in": -4.0,
 	"wave_start": -8.0,
-	"wave_clear": -8.0,
-	"game_over": -4.0,
+	"wave_clear": -9.0,
+	"game_over": -9.0,
 	"pickup_health": -6.0,
 	"pickup_ammo": -4.0,
 	"empty": -6.0,
 	"headshot": -3.0,
 	"sniper": -4.0,
 	"smg": -11.0,
-	"step": -17.0,
+	"step": -13.0,
 	"flash": -3.0,
 	"ringing": -16.0,
 	"smoke": -12.0,
@@ -43,7 +44,7 @@ const VOLUMES := {
 	"bomb_planted": -6.0,
 	"bomb_defused": -6.0,
 	"bomb_pickup": -8.0,
-	"bomb_arm": -5.0,
+	"bomb_arm": -8.0,
 	"bomb_defuse": -7.0,
 	"explosion": 0.0,
 	"ui_move": -22.0,
@@ -76,14 +77,14 @@ func _ready() -> void:
 	_register("reload_out", _make_click(0.05, 3000.0))
 	_register("reload_in", _make_click(0.08, 1800.0))
 	_register("wave_start", _make_tone([[440.0, 440.0], [660.0, 660.0]], 0.14, 12.0))
-	_register("wave_clear", _make_tone([[523.0, 523.0], [659.0, 659.0], [784.0, 784.0]], 0.12, 10.0))
+	_register("wave_clear", _load_takes("round_won", 1))
 	_register("pickup_health", _make_tone([[660.0, 660.0], [880.0, 990.0]], 0.09, 8.0))
 	_register("pickup_ammo", _make_click(0.06, 2400.0))
 	_register("headshot", _make_tone([[1500.0, 1500.0], [2000.0, 2100.0]], 0.07, 14.0))
 	_register("empty", _make_click(0.03, 900.0))
 	_register("sniper", _make_sniper())
 	_register("smg", _make_smg())
-	_register("step", _make_step())
+	_register("step", _load_takes("step", 9))
 	_register("flash", _make_gun(0.35, 700.0, 160.0, 22.0, 20.0, 0.4))
 	_register("ringing", _make_tone([[3150.0, 3100.0]], 2.6, 1.6))
 	_register("smoke", _make_hiss())
@@ -97,7 +98,7 @@ func _ready() -> void:
 	_register("knife_hit", _make_knife_hit())
 	_register("switch", _make_click(0.05, 1400.0))
 	_register("grenade_bounce", _make_click(0.06, 3400.0))
-	_register("game_over", _make_tone([[392.0, 370.0], [311.0, 294.0], [262.0, 196.0]], 0.3, 4.0))
+	_register("game_over", _load_takes("round_lost", 1))
 	_register("flag_taken", _make_tone([[587.0, 587.0], [784.0, 784.0], [1175.0, 1175.0]], 0.1, 9.0))
 	_register("flag_alarm", _make_tone([[880.0, 880.0], [622.0, 622.0], [880.0, 880.0], [622.0, 622.0]], 0.13, 5.0))
 	_register("flag_return", _make_tone([[784.0, 784.0], [587.0, 660.0]], 0.12, 9.0))
@@ -105,8 +106,8 @@ func _ready() -> void:
 	_register("bomb_planted", _make_tone([[700.0, 700.0], [700.0, 700.0], [1050.0, 1050.0]], 0.09, 12.0))
 	_register("bomb_defused", _make_tone([[1050.0, 1050.0], [784.0, 784.0], [523.0, 640.0]], 0.11, 9.0))
 	_register("bomb_pickup", _make_click(0.06, 2000.0))
-	_register("bomb_arm", _make_buzz(110.0, 117.0, 0.13))
-	_register("bomb_defuse", _make_click(0.07, 2600.0))
+	_register("bomb_arm", _load_takes("bomb_arm", 2))
+	_register("bomb_defuse", _load_takes("bomb_defuse", 5))
 	_register("explosion", _make_explosion())
 	_register("buy", _make_tone([[1320.0, 1320.0], [1760.0, 1760.0]], 0.06, 22.0))
 	_register("impact_stone", _make_impact(0.16, 0.5, [[210.0, 45.0, 0.5]], 38.0))
@@ -125,7 +126,7 @@ func _ready() -> void:
 	_voice_player.volume_db = VOICE_VOLUME
 	add_child(_voice_player)
 	for voice: String in VOICES:
-		var stream := _load_voice(voice)
+		var stream := _load_sound(voice + "_1")
 		if stream:
 			_voices[voice] = stream
 
@@ -147,9 +148,9 @@ func announce(voice: StringName) -> void:
 
 ## The imported resource, or the file itself when the project was never
 ## opened in the editor (nothing imported yet).
-func _load_voice(voice: String) -> AudioStream:
+func _load_sound(file: String) -> AudioStream:
 	for extension: String in ["ogg", "wav"]:
-		var path := "res://assets/sfx/%s_1.%s" % [voice, extension]
+		var path := "res://assets/sfx/%s.%s" % [file, extension]
 		if ResourceLoader.exists(path):
 			return load(path)
 		if FileAccess.file_exists(path):
@@ -157,6 +158,20 @@ func _load_voice(voice: String) -> AudioStream:
 				return AudioStreamOggVorbis.load_from_file(path)
 			return AudioStreamWAV.load_from_file(path)
 	return null
+
+
+## Several recordings of the same sound (<name>_1, <name>_2...): each time
+## another one is heard, never the same twice in a row.
+func _load_takes(sound: String, count: int) -> AudioStream:
+	if count == 1:
+		return _load_sound(sound + "_1")
+	var takes := AudioStreamRandomizer.new()
+	takes.playback_mode = AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	for i in count:
+		var take := _load_sound("%s_%d" % [sound, i + 1])
+		if take:
+			takes.add_stream(-1, take)
+	return takes
 
 
 ## Plays a sound in the 3D world (fades with distance, heard from its side),
@@ -285,22 +300,6 @@ func _make_shotgun() -> AudioStreamWAV:
 		for i in int(0.06 * MIX_RATE):
 			var t := float(i) / MIX_RATE
 			out[start + i] += (_rng.randf_range(-1.0, 1.0) * 0.35 + sin(TAU * clack[1] * t) * 0.15) * exp(-t * 70.0)
-	return _to_stream(out)
-
-
-## A boot on concrete: a dull heel, then the lighter scrape of the sole.
-func _make_step() -> AudioStreamWAV:
-	var n := int(MIX_RATE * 0.13)
-	var out := PackedFloat32Array()
-	out.resize(n)
-	var phase := 0.0
-	var smooth := 0.0
-	for i in n:
-		var t := float(i) / MIX_RATE
-		phase += TAU * lerpf(125.0, 60.0, minf(t / 0.06, 1.0)) / MIX_RATE
-		smooth = lerpf(smooth, _rng.randf_range(-1.0, 1.0), 0.3)
-		var scrape := exp(-pow((t - 0.045) / 0.02, 2.0)) * 0.5
-		out[i] = sin(phase) * exp(-t * 45.0) * 0.8 + smooth * (exp(-t * 60.0) + scrape) * 0.9
 	return _to_stream(out)
 
 
@@ -469,25 +468,6 @@ func _make_click(duration: float, ring_hz: float) -> AudioStreamWAV:
 
 
 ## Sequence of notes; each note is [start_hz, end_hz], all of the same length.
-## A low electric buzz: two detuned sawtooth waves grinding against each other,
-## with crackle, cut short. Sounds like something wrong being switched on.
-func _make_buzz(hz_a: float, hz_b: float, duration: float) -> AudioStreamWAV:
-	var count := int(MIX_RATE * duration)
-	var out := PackedFloat32Array()
-	out.resize(count)
-	var phase_a := 0.0
-	var phase_b := 0.0
-	for i in count:
-		var t := float(i) / MIX_RATE
-		phase_a = fmod(phase_a + hz_a / MIX_RATE, 1.0)
-		phase_b = fmod(phase_b + hz_b / MIX_RATE, 1.0)
-		var saw := (2.0 * phase_a - 1.0) + (2.0 * phase_b - 1.0)
-		var crackle := randf_range(-1.0, 1.0) * (1.0 if randf() < 0.08 else 0.25)
-		var envelope := minf(t / 0.004, 1.0) * clampf((duration - t) / 0.03, 0.0, 1.0)
-		out[i] = tanh((saw * 0.9 + crackle * 0.5) * 1.6) * 0.5 * envelope
-	return _to_stream(out)
-
-
 func _make_tone(notes: Array, note_length: float, decay: float) -> AudioStreamWAV:
 	var per_note := int(MIX_RATE * note_length)
 	var out := PackedFloat32Array()
@@ -498,6 +478,7 @@ func _make_tone(notes: Array, note_length: float, decay: float) -> AudioStreamWA
 		for i in per_note:
 			var t := float(i) / MIX_RATE
 			phase += TAU * lerpf(note[0], note[1], t / note_length) / MIX_RATE
-			var attack := minf(t / 0.005, 1.0)
+			# Fades in and out: a note cut short clicks.
+			var attack := minf(t / 0.005, 1.0) * minf((note_length - t) / 0.012, 1.0)
 			out[k * per_note + i] = sin(phase) * 0.6 * attack * exp(-t * decay)
 	return _to_stream(out)
