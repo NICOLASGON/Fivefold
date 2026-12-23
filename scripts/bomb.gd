@@ -9,6 +9,7 @@ extends Node3D
 ## while someone holds the use key (or an AI soldier is busy with it).
 
 const Models := preload("res://scripts/models.gd")
+const WeaponBody := preload("res://scripts/weapon_body.gd")
 const HudCanvas := preload("res://scripts/hud_canvas.gd")
 
 signal picked_up(bomb: Node3D, carrier: Node3D)
@@ -35,8 +36,6 @@ const REACH_HEIGHT := 2.0
 const BLAST_RADIUS := 15.0
 const KILL_RADIUS := 7.0
 const Explosion := preload("res://scripts/explosion.gd")
-## Middle of the keypad on top of the control box, in the device's space.
-const KEYPAD_CENTER := Vector3(-0.01, 0.133, 0.04)
 const AMBER := Color(1.0, 0.69, 0.13)
 
 static var _marker_texture: ImageTexture
@@ -64,7 +63,6 @@ var worker: Node3D
 var progress := 0.0
 
 var _device: Node3D
-var _led: MeshInstance3D
 var _led_material: StandardMaterial3D
 var _display_material: StandardMaterial3D
 var _light: OmniLight3D
@@ -277,7 +275,7 @@ func _on_carrier_thigh() -> void:
 
 ## Where a finger presses the keypad (world space).
 func keypad_point() -> Vector3:
-	return _device.global_transform * KEYPAD_CENTER
+	return _device.global_transform * WeaponBody.KEYPAD
 
 
 func _strap_to_carrier() -> void:
@@ -424,45 +422,13 @@ func _ground_below(point: Vector3) -> Vector3:
 
 # ------------------------------------------------------------------ visuals --
 
-## Three charges taped together under a control box with a display, a
-## blinking light and a short antenna. Built lying flat, panel up.
+## The device (see weapon_body.gd), the glow of its core and its icon.
 func _build_device() -> void:
-	_device = Node3D.new()
+	_device = WeaponBody.build_bomb()
 	_device.top_level = true
 	add_child(_device)
-	var charge := _material(Color(0.5, 0.46, 0.33), 0.85, 0.0)
-	var tape := _material(Color(0.1, 0.1, 0.11), 0.6, 0.0)
-	var box := _material(Color(0.14, 0.15, 0.17), 0.45, 0.5)
-	_display_material = _material(Color(0.12, 0.03, 0.02), 0.3, 0.0)
-	_display_material.emission_enabled = true
-	_led_material = _material(Color(0.3, 0.05, 0.03), 0.3, 0.0)
-	_led_material.emission_enabled = true
-
-	for z in [-0.075, 0.0, 0.075]:
-		var cylinder := CylinderMesh.new()
-		cylinder.top_radius = 0.042
-		cylinder.bottom_radius = 0.042
-		cylinder.height = 0.32
-		_part(cylinder, charge, Vector3(0, 0.042, z), Vector3(0, 0, PI / 2.0))
-	for x in [-0.1, 0.1]:
-		_part(_box_mesh(Vector3(0.03, 0.095, 0.24)), tape, Vector3(x, 0.045, 0))
-	_part(_box_mesh(Vector3(0.17, 0.05, 0.13)), box, Vector3(0, 0.105, 0))
-	_part(_box_mesh(Vector3(0.1, 0.008, 0.045)), _display_material, Vector3(-0.012, 0.132, -0.02))
-	# Keypad: three keys by two rows.
-	var key := _material(Color(0.68, 0.7, 0.72), 0.4, 0.3)
-	for row in 2:
-		for col in 3:
-			_part(_box_mesh(Vector3(0.022, 0.006, 0.014)), key,
-				KEYPAD_CENTER + Vector3(-0.026 + 0.026 * col, -0.001, -0.009 + 0.018 * row))
-	var led_mesh := SphereMesh.new()
-	led_mesh.radius = 0.013
-	led_mesh.height = 0.026
-	_led = _part(led_mesh, _led_material, Vector3(0.06, 0.134, 0.035))
-	var antenna := CylinderMesh.new()
-	antenna.top_radius = 0.004
-	antenna.bottom_radius = 0.006
-	antenna.height = 0.16
-	_part(antenna, tape, Vector3(0.065, 0.2, -0.045))
+	_display_material = _device.get_meta("display")
+	_led_material = _device.get_meta("core")
 
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.2, 0.12)
@@ -479,30 +445,6 @@ func _build_device() -> void:
 	_marker.pixel_size = 0.0011
 	_marker.render_priority = 1
 	_device.add_child(_marker)
-
-
-func _part(mesh: Mesh, material: Material, at: Vector3, turn := Vector3.ZERO) -> MeshInstance3D:
-	var part := MeshInstance3D.new()
-	part.mesh = mesh
-	part.material_override = material
-	part.position = at
-	part.rotation = turn
-	_device.add_child(part)
-	return part
-
-
-func _box_mesh(box_size: Vector3) -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = box_size
-	return mesh
-
-
-func _material(albedo: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = albedo
-	material.roughness = roughness
-	material.metallic = metallic
-	return material
 
 
 ## Each site: an amber ring painted on the floor around it, its letter on the

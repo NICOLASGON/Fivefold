@@ -1,7 +1,8 @@
 extends RefCounted
-## Procedural stylised models sculpted from rounded primitives. Only the
-## soldiers' body ("grunt") is made of files, modelled in Blender: see
-## soldier_body.gd.
+## The 3D models. The soldiers' body ("grunt"), the weapons and the bomb are
+## modelled in Blender: see soldier_body.gd and weapon_body.gd. The rest (the
+## first-person hand, the shop's gear, the other enemies) is sculpted here from
+## rounded primitives.
 ##
 ## Usage:
 ##   const Models := preload("res://scripts/models.gd")
@@ -11,13 +12,14 @@ extends RefCounted
 ##
 ## Conventions: -Z is forward, +Y is up, enemy feet are at y = 0.
 ##
-## Every part is a sphere, a lathed (rounded-rim) cylinder, a torus or a
+## Every sculpted part is a sphere, a lathed (rounded-rim) cylinder, a torus or a
 ## rounded box: there is no hard edge. Parts are first laid out as many small
 ## meshes, then the static parts of each pivot are merged into one mesh per
 ## material, so the node count stays low. Enemy kinds are sculpted once and
 ## then duplicated (see warm_up()).
 
 const SoldierBody := preload("res://scripts/soldier_body.gd")
+const WeaponBody := preload("res://scripts/weapon_body.gd")
 
 const ENEMY_KINDS: Array[String] = ["grunt", "runner", "brute"]
 
@@ -62,103 +64,52 @@ static var _detail := 1.35
 
 # ---------------------------------------------------------------- weapon ----
 
-## First-person view model held in a gloved right hand: "pistol" (compact
-## energy blaster), or any other weapon of player.gd. Points along -Z, origin at the top of
+## Paint of a weapon that belongs to nobody (on the ground, in the shop).
+const UNCLAIMED := Color(0.55, 0.57, 0.6)
+
+
+## First-person view model held in a gloved right hand: any weapon of
+## player.gd, its painted parts in `color`. Points along -Z, origin at the top of
 ## the grip. Contains a Marker3D named "Muzzle" at the barrel (or blade) tip.
 ## No shadows, no collision.
-static func build_weapon(kind := "pistol") -> Node3D:
-	var root := Node3D.new()
-	root.name = "Weapon"
+static func build_weapon(kind := "pistol", color := UNCLAIMED) -> Node3D:
+	if kind == "bomb":
+		return _build_bomb_in_hands()
+	var root := _bare_weapon(kind, color)
 	_detail = 1.8
-	match kind:
-		"knife":
-			_build_knife(root)
-		"sniper":
-			_build_sniper(root)
-		"smg":
-			_build_smg(root)
-		"magnum":
-			_build_magnum(root)
-		"shotgun":
-			_build_shotgun(root)
-		"ak47":
-			_build_ak47(root)
-		"m4":
-			_build_m4(root)
-		"grenade", "flash", "smoke":
-			_build_grenade_in_hand(root, kind)
-		"bomb":
-			_build_bomb_in_hands(root)
-		_:
-			_build_pistol(root)
-	_merge(root)
+	_build_hand(root, kind in ["knife", "grenade", "flash", "smoke"])
+	_merge(root.get_node("Hand"))
 	_detail = 1.35
-	for mesh_instance: MeshInstance3D in _mesh_instances(root):
-		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_no_shadows(root)
 	return root
 
 
-static func _build_pistol(root: Node3D) -> void:
-
-	var dark := _flat(Color(0.13, 0.14, 0.17), 0.45, 0.45)
-	var steel := _flat(Color(0.55, 0.58, 0.63), 0.35, 0.6)
-	var energy := _glow(Color(0.25, 0.9, 1.0), 2.5)
-
+## The weapon alone ("Gun") and its "Muzzle".
+static func _bare_weapon(kind: String, color: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Weapon"
 	var gun := Node3D.new()
 	gun.name = "Gun"
 	root.add_child(gun)
-	var axis := 0.062  # height of the barrel axis
-
-	# Frame and slide.
-	_pan(gun, dark, Vector3(0, 0.02, -0.095), Vector3(0.05, 0.062, 0.25), Vector3.ZERO, 0.02)
-	_pan(gun, steel, Vector3(0, 0.068, -0.11), Vector3(0.054, 0.052, 0.3), Vector3.ZERO, 0.022)
-	_ball(gun, dark, Vector3(0, 0.068, 0.04), Vector3(0.017, 0.017, 0.009))
-	# Rear serrations and front vent cuts (dark strips wrapping the slide).
-	for k in 4:
-		_pan(gun, dark, Vector3(0, 0.07, 0.022 - 0.013 * k), Vector3(0.057, 0.034, 0.006))
-	for k in 3:
-		_pan(gun, dark, Vector3(0, 0.072, -0.165 - 0.03 * k), Vector3(0.057, 0.012, 0.02), Vector3(25, 0, 0))
-	# Top rail with a glowing charge strip, and the sights.
-	_pan(gun, dark, Vector3(0, 0.094, -0.12), Vector3(0.018, 0.008, 0.17))
-	_pan(gun, energy, Vector3(0, 0.098, -0.12), Vector3(0.008, 0.006, 0.13))
-	_pan(gun, dark, Vector3(-0.015, 0.099, 0.022), Vector3(0.009, 0.016, 0.016))
-	_pan(gun, dark, Vector3(0.015, 0.099, 0.022), Vector3(0.009, 0.016, 0.016))
-	_pan(gun, dark, Vector3(0, 0.099, -0.245), Vector3(0.007, 0.016, 0.018))
-	# Barrel with a glowing band, cooling rings and the muzzle ring.
-	_rod(gun, dark, Vector3(0, axis, -0.24), Vector3(0, axis, -0.375), 0.019, 0.019, 16, Vector3.ONE, 0.005)
-	_ring(gun, energy, Vector3(0, axis, -0.298), 0.02, 0.006, Vector3.BACK)
-	_ring(gun, steel, Vector3(0, axis, -0.32), 0.021, 0.005, Vector3.BACK)
-	_ring(gun, steel, Vector3(0, axis, -0.338), 0.021, 0.005, Vector3.BACK)
-	_ring(gun, steel, Vector3(0, axis, -0.367), 0.021, 0.01, Vector3.BACK)
-	_ball(gun, energy, Vector3(0, axis, -0.372), Vector3.ONE * 0.012)
-	# Under-barrel emitter with its strut and lens.
-	_rod(gun, steel, Vector3(0, 0.006, -0.12), Vector3(0, 0.006, -0.255), 0.018, 0.016, 12, Vector3.ONE, 0.006)
-	_pan(gun, dark, Vector3(0, 0.03, -0.228), Vector3(0.022, 0.036, 0.04))
-	_ball(gun, energy, Vector3(0, 0.006, -0.255), Vector3.ONE * 0.01)
-	# Energy cell through the frame, with two clamps.
-	_rod(gun, energy, Vector3(0, 0.022, -0.045), Vector3(0, 0.022, -0.155), 0.02, 0.02, 12, Vector3(1.6, 1, 1))
-	_ring(gun, steel, Vector3(0, 0.022, -0.065), 0.02, 0.005, Vector3.BACK, Vector3(1.6, 1, 1))
-	_ring(gun, steel, Vector3(0, 0.022, -0.135), 0.02, 0.005, Vector3.BACK, Vector3(1.6, 1, 1))
-	# Frame bolts.
-	for side: float in [-1.0, 1.0]:
-		_ball(gun, steel, Vector3(0.025 * side, 0.022, -0.2), Vector3.ONE * 0.005, 8)
-		_ball(gun, steel, Vector3(0.025 * side, 0.03, 0.012), Vector3.ONE * 0.005, 8)
-	# Curved grip with grooves and a base plate.
-	_rod(gun, dark, Vector3(0, 0.0, 0.012), Vector3(0, -0.125, 0.043), 0.028, 0.026, 14, Vector3(0.8, 1, 1.2))
-	for k in 3:
-		var groove_y := -0.035 - 0.022 * k
-		_pan(gun, steel, Vector3(0, groove_y, 0.012 - groove_y * 0.25), Vector3(0.049, 0.007, 0.032), Vector3(-14, 0, 0))
-	_pan(gun, steel, Vector3(0, -0.128, 0.045), Vector3(0.046, 0.014, 0.072), Vector3(-14, 0, 0))
-	# Trigger guard (flattened torus) and trigger.
-	_ring(gun, dark, Vector3(0, -0.02, -0.05), 0.024, 0.004, Vector3.RIGHT, Vector3(1.4, 1.8, 1.0))
-	_rod(gun, steel, Vector3(0, -0.01, -0.048), Vector3(0, -0.036, -0.042), 0.0045, 0.004, 8)
-
-	_build_hand(root, false)
-
+	if kind in ["grenade", "flash", "smoke"]:
+		gun.position = Vector3(0, -0.035, -0.01)  # in the fist
+	root.set_meta("paint", WeaponBody.dress(gun, kind, color))
 	var muzzle := Marker3D.new()
 	muzzle.name = "Muzzle"
-	muzzle.position = Vector3(0, axis, -0.385)
+	muzzle.position = WeaponBody.MUZZLES[kind]
 	root.add_child(muzzle)
+	return root
+
+
+## Repaints a weapon in another team's colour (the bomb has none).
+static func paint_weapon(weapon: Node3D, color: Color) -> void:
+	if weapon.has_meta("paint"):
+		weapon.get_meta("paint").albedo_color = color
+
+
+static func _no_shadows(root: Node3D) -> void:
+	for mesh_instance: MeshInstance3D in _mesh_instances(root):
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Gloved right hand closed around a grip that runs from the origin down to
@@ -225,27 +176,14 @@ static func _place_thumb_and_wrist(hand: Node3D, glove: Material, seam: Material
 	_ring(hand, seam, wrist + arm_dir * 0.24, 0.0505, 0.004, arm_dir)
 
 
-## Grenade lying in the gloved fist, its lever and pin on top.
-static func _build_grenade_in_hand(root: Node3D, kind: String) -> void:
-	var holder := Node3D.new()
-	holder.name = "Gun"
-	root.add_child(holder)
-	_grenade_body(holder, Vector3(0, -0.035, -0.01), kind)
-	_build_hand(root, true)
-	var muzzle := Marker3D.new()
-	muzzle.name = "Muzzle"
-	muzzle.position = Vector3(0, 0.0, -0.06)
-	root.add_child(muzzle)
-
-
 ## A thrown grenade on its own, centred on its origin.
 static func build_grenade(kind := "grenade") -> Node3D:
 	var root := Node3D.new()
 	root.name = "Grenade"
-	_detail = 1.0
-	_grenade_body(root, Vector3(0, -0.01, 0), kind)
-	_merge(root)
-	_detail = 1.35
+	var body := Node3D.new()
+	body.position.y = -0.01
+	root.add_child(body)
+	WeaponBody.dress(body, kind, UNCLAIMED)
 	return root
 
 
@@ -281,70 +219,30 @@ static func build_gear(kind: String) -> Node3D:
 	return root
 
 
-## Ribbed olive body (frag), or a can: pale with holes (flash), grey with a
-## green band (smoke). Steel fuse on top, lever down the side and the pin's ring.
-static func _grenade_body(parent: Node3D, at: Vector3, kind := "grenade") -> void:
-	var shell := _flat(Color(0.3, 0.36, 0.22), 0.7, 0.1)
-	var dark := _flat(_DARK, 0.55, 0.3)
-	var steel := _flat(_STEEL, 0.35, 0.6)
-	if kind == "grenade":
-		_ball(parent, shell, at, Vector3(0.043, 0.052, 0.043), 16)
-		for k in 3:
-			var y := -0.026 + 0.026 * k
-			var r := 0.043 * sqrt(maxf(1.0 - pow(y / 0.052, 2.0), 0.0)) + 0.001
-			_ring(parent, dark, at + Vector3(0, y, 0), r, 0.0035, Vector3.UP)
-	else:
-		var flash := kind == "flash"
-		var can := _flat(Color(0.72, 0.76, 0.8) if flash else Color(0.32, 0.35, 0.37), 0.45, 0.4)
-		var band := _glow(Color(0.5, 0.8, 1.0), 1.2) if flash else _flat(Color(0.35, 0.75, 0.4), 0.6)
-		_rod(parent, can, at + Vector3(0, -0.056, 0), at + Vector3(0, 0.05, 0), 0.034, 0.034, 18, Vector3.ONE, 0.008)
-		_rod(parent, band, at + Vector3(0, 0.012, 0), at + Vector3(0, 0.026, 0), 0.0352, 0.0352, 18, Vector3.ONE, 0.002)
-		if flash:
-			for k in 6:
-				var turn := TAU * k / 6.0
-				_ball(parent, dark, at + Vector3(cos(turn) * 0.033, -0.022, sin(turn) * 0.033), Vector3(0.007, 0.012, 0.007), 8)
-	_rod(parent, steel, at + Vector3(0, 0.044, 0), at + Vector3(0, 0.072, 0), 0.016, 0.014, 12)
-	_pan(parent, steel, at + Vector3(0.026, 0.03, 0), Vector3(0.007, 0.064, 0.018), Vector3(0, 0, -14))
-	_ring(parent, steel, at + Vector3(-0.024, 0.066, 0), 0.012, 0.0025, Vector3.BACK)
-
-
-## The bomb held in both hands, keypad up: three charges taped together, a
-## control box with a red display and a 3 x 4 keypad, and wires. The right
-## hand ("Finger", its index tip at the node's origin) types on the keys,
-## whose positions are in the root's "keys" meta.
-static func _build_bomb_in_hands(root: Node3D) -> void:
-	var tan := _flat(Color(0.62, 0.5, 0.32), 0.85)
-	var tape := _flat(Color(0.08, 0.08, 0.09), 0.6)
-	var dark := _flat(_DARK, 0.5, 0.35)
-	var key := _flat(Color(0.7, 0.72, 0.74), 0.4, 0.3)
-	var display := _glow(Color(1.0, 0.18, 0.1), 2.2)
-	var red := _flat(Color(0.75, 0.1, 0.08), 0.6)
-	var blue := _flat(Color(0.1, 0.25, 0.75), 0.6)
+## The bomb held in both hands, keypad up. The right hand ("Finger", its index
+## tip at the node's origin) types on the keys, whose positions are in the
+## root's "keys" meta.
+static func _build_bomb_in_hands() -> Node3D:
+	_detail = 1.8
+	var root := Node3D.new()
+	root.name = "Weapon"
 	var glove := _flat(Color(0.27, 0.31, 0.37), 0.8)
 	var sleeve := _flat(Color(0.2, 0.25, 0.31), 0.9)
-	var device := Node3D.new()
-	device.name = "Gun"
-	root.add_child(device)
-	for z: float in [-0.07, 0.0, 0.07]:
-		_rod(device, tan, Vector3(-0.14, 0, z), Vector3(0.14, 0, z), 0.034, 0.034, 14, Vector3.ONE, 0.008)
-	for x: float in [-0.09, 0.09]:
-		_pan(device, tape, Vector3(x, 0, 0), Vector3(0.03, 0.074, 0.215), Vector3.ZERO, 0.01)
-	_pan(device, dark, Vector3(0, 0.05, 0), Vector3(0.15, 0.03, 0.16), Vector3.ZERO, 0.008)
-	_pan(device, display, Vector3(0, 0.066, -0.05), Vector3(0.1, 0.004, 0.034))
+	var bomb := WeaponBody.build_bomb()
+	bomb.name = "Gun"
+	bomb.position = Vector3(0, -0.034, -0.025)
+	root.add_child(bomb)
 	var keys: Array[Vector3] = []
-	for row in 4:
-		for col in 3:
-			var at := Vector3(-0.032 + 0.032 * col, 0.067, -0.01 + 0.021 * row)
-			_pan(device, key, at, Vector3(0.024, 0.006, 0.016), Vector3.ZERO, 0.002)
-			keys.append(at)
+	for key: Vector3 in WeaponBody.bomb_keys():
+		keys.append(bomb.position + key)
 	root.set_meta("keys", keys)
-	_rod(device, red, Vector3(0.075, 0.05, -0.04), Vector3(0.11, 0.035, -0.07), 0.004, 0.004, 6)
-	_rod(device, blue, Vector3(0.075, 0.05, 0.03), Vector3(0.11, 0.035, 0.07), 0.004, 0.004, 6)
-	_rod(device, red, Vector3(-0.075, 0.05, 0.05), Vector3(-0.11, 0.035, 0.0), 0.004, 0.004, 6)
+	var device := Node3D.new()
+	device.name = "Hand"
+	root.add_child(device)
 	# Left hand holding the left end, forearm going back and down.
-	_ball(device, glove, Vector3(-0.17, -0.005, 0.01), Vector3(0.035, 0.05, 0.06), 12)
-	_rod(device, glove, Vector3(-0.155, 0.03, -0.03), Vector3(-0.13, 0.04, -0.05), 0.012, 0.011, 8)
-	_rod(device, sleeve, Vector3(-0.19, -0.02, 0.05), Vector3(-0.3, -0.2, 0.4), 0.04, 0.06, 16)
+	_ball(device, glove, Vector3(-0.185, -0.005, 0.01), Vector3(0.035, 0.05, 0.06), 12)
+	_rod(device, glove, Vector3(-0.175, 0.03, -0.03), Vector3(-0.145, 0.036, -0.05), 0.012, 0.011, 8)
+	_rod(device, sleeve, Vector3(-0.205, -0.02, 0.05), Vector3(-0.315, -0.2, 0.4), 0.04, 0.06, 16)
 	# Right hand, index finger out.
 	var finger := Node3D.new()
 	finger.name = "Finger"
@@ -359,393 +257,11 @@ static func _build_bomb_in_hands(root: Node3D) -> void:
 	muzzle.name = "Muzzle"
 	muzzle.position = Vector3(0, 0.07, -0.1)
 	root.add_child(muzzle)
-
-
-## Combat knife: rubber-wrapped handle in the fist, steel crossguard and a
-## blade pointing forward with a bright edge and a dark spine.
-static func _build_knife(root: Node3D) -> void:
-	var dark := _flat(Color(0.12, 0.13, 0.15), 0.6, 0.3)
-	var rubber := _flat(Color(0.2, 0.22, 0.24), 0.95)
-	var steel := _flat(Color(0.78, 0.8, 0.84), 0.3, 0.55)
-	var edge := _flat(Color(0.95, 0.96, 0.98), 0.2, 0.6)
-	var accent := _flat(Color(0.95, 0.45, 0.1), 0.6)
-
-	var knife := Node3D.new()
-	knife.name = "Gun"
-	root.add_child(knife)
-	# Handle along the grip line, with wrap rings and a rounded pommel.
-	_rod(knife, rubber, Vector3(0, 0.0, 0.012), Vector3(0, -0.13, 0.045), 0.021, 0.019, 14, Vector3(0.85, 1, 1.1))
-	for k in 5:
-		var y := -0.012 - 0.024 * k
-		_ring(knife, dark, Vector3(0, y, 0.012 - y * 0.25), 0.0205, 0.003, Vector3(0, 1, -0.25), Vector3(0.85, 1, 1.1))
-	_ball(knife, steel, Vector3(0, -0.142, 0.048), Vector3(0.02, 0.016, 0.022))
-	_ring(knife, accent, Vector3(0, -0.128, 0.044), 0.019, 0.004, Vector3(0, 1, -0.25))
-	# Crossguard across the top of the fist.
-	var guard := Vector3(0, 0.016, 0.008)
-	_rod(knife, steel, guard + Vector3(-0.038, 0, 0), guard + Vector3(0.038, 0, 0), 0.009, 0.009, 10, Vector3(1, 1, 0.7))
-	_ball(knife, dark, guard, Vector3(0.022, 0.016, 0.02))
-	# Blade straight on from the handle (same axis), pointing up: edge in
-	# front, spine behind, tapering to a point.
-	var up := Vector3(0, 0.13, -0.033).normalized()
-	var front := Vector3(0, up.z, -up.y)  # across the blade, towards -Z
-	var base := guard + up * 0.02
-	var tip := base + up * 0.23
-	_rod(knife, steel, base, tip, 0.03, 0.004, 16, Vector3(0.18, 1, 1))
-	_rod(knife, edge, base + front * 0.023, tip + front * 0.003, 0.008, 0.002, 10, Vector3(0.12, 1, 1))
-	_rod(knife, dark, base - front * 0.026, tip - front * 0.004, 0.0045, 0.0025, 8, Vector3(1.2, 1, 1))
-	# Fuller (groove) along the flat of the blade, both sides.
-	for side: float in [-1.0, 1.0]:
-		_rod(knife, dark, base + up * 0.025 + Vector3(0.004 * side, 0, 0), base + up * 0.14 + Vector3(0.0035 * side, 0, 0),
-			0.0035, 0.002, 8, Vector3(0.35, 1, 1))
-
-	_build_hand(root, true)
-
-	var tip_marker := Marker3D.new()
-	tip_marker.name = "Muzzle"
-	tip_marker.position = tip
-	root.add_child(tip_marker)
-
-
-## Compact submachine gun: boxy receiver with a vented barrel shroud, curved
-## magazine in front of the trigger guard, red-dot sight, folded wire stock.
-static func _build_smg(root: Node3D) -> void:
-	var dark := _flat(Color(0.12, 0.13, 0.15), 0.5, 0.4)
-	var body := _flat(Color(0.22, 0.24, 0.27), 0.7, 0.15)
-	var steel := _flat(Color(0.55, 0.58, 0.63), 0.3, 0.7)
-	var accent := _flat(Color(0.95, 0.45, 0.1), 0.6)
-	var dot := _glow(Color(1.0, 0.15, 0.1), 3.0)
-	var glass := _flat(Color(0.2, 0.35, 0.4), 0.05, 0.8)
-	var energy := _glow(Color(0.25, 1.0, 0.35), 2.5)  # green
-
-	var gun := Node3D.new()
-	gun.name = "Gun"
-	root.add_child(gun)
-	var axis := 0.065
-
-	# Receiver (upper and lower) and ejection port.
-	_pan(gun, body, Vector3(0, 0.065, -0.12), Vector3(0.05, 0.06, 0.32), Vector3.ZERO, 0.018)
-	_pan(gun, dark, Vector3(0, 0.02, -0.08), Vector3(0.046, 0.04, 0.24), Vector3.ZERO, 0.014)
-	_pan(gun, dark, Vector3(0.026, 0.072, -0.07), Vector3(0.006, 0.022, 0.07))
-	# Barrel shroud with vent holes, then the barrel and a flash hider.
-	_rod(gun, dark, Vector3(0, axis, -0.27), Vector3(0, axis, -0.42), 0.022, 0.022, 16, Vector3.ONE, 0.006)
-	for k in 4:
-		for side: float in [-1.0, 1.0]:
-			_ball(gun, steel, Vector3(0.021 * side, axis, -0.295 - 0.032 * k), Vector3(0.003, 0.008, 0.008), 8)
-	_rod(gun, steel, Vector3(0, axis, -0.42), Vector3(0, axis, -0.47), 0.011, 0.011, 12, Vector3.ONE, 0.003)
-	_rod(gun, dark, Vector3(0, axis, -0.465), Vector3(0, axis, -0.5), 0.015, 0.014, 12, Vector3.ONE, 0.004)
-	# Glowing energy band on the shroud, core in the flash hider, and charge
-	# strips along both sides of the receiver and the front of the top rail.
-	_ring(gun, energy, Vector3(0, axis, -0.278), 0.023, 0.006, Vector3.BACK)
-	_ball(gun, energy, Vector3(0, axis, -0.497), Vector3.ONE * 0.009)
-	for side: float in [-1.0, 1.0]:
-		_pan(gun, energy, Vector3(0.0255 * side, 0.05, -0.2), Vector3(0.004, 0.008, 0.12))
-	_pan(gun, energy, Vector3(0, 0.106, -0.2), Vector3(0.008, 0.005, 0.09))
-	# Top rail and red-dot sight.
-	_pan(gun, dark, Vector3(0, 0.1, -0.13), Vector3(0.022, 0.01, 0.24))
-	_pan(gun, dark, Vector3(0, 0.125, -0.1), Vector3(0.036, 0.04, 0.07), Vector3.ZERO, 0.01)
-	_ring(gun, dark, Vector3(0, 0.14, -0.14), 0.022, 0.005, Vector3.BACK)
-	_ball(gun, glass, Vector3(0, 0.14, -0.14), Vector3(0.02, 0.02, 0.002))
-	_ball(gun, dot, Vector3(0, 0.14, -0.137), Vector3.ONE * 0.0035, 8)
-	# Curved magazine with an orange base plate.
-	var mag_top := Vector3(0, -0.005, -0.12)
-	var mag_bottom := Vector3(0, -0.2, -0.155)
-	_rod(gun, dark, mag_top, mag_bottom, 0.024, 0.024, 12, Vector3(0.75, 1, 1.6), 0.006)
-	_pan(gun, accent, mag_bottom + Vector3(0, -0.012, -0.003), Vector3(0.042, 0.014, 0.08), Vector3(-10, 0, 0))
-	# Cocking handle, pistol grip, trigger guard and trigger.
-	_rod(gun, steel, Vector3(-0.026, 0.08, -0.2), Vector3(-0.05, 0.08, -0.2), 0.006, 0.006, 8)
-	_ball(gun, dark, Vector3(-0.052, 0.08, -0.2), Vector3.ONE * 0.011)
-	_rod(gun, body, Vector3(0, 0.0, 0.012), Vector3(0, -0.125, 0.043), 0.028, 0.026, 14, Vector3(0.8, 1, 1.2))
-	_pan(gun, dark, Vector3(0, -0.128, 0.045), Vector3(0.046, 0.014, 0.072), Vector3(-14, 0, 0))
-	_ring(gun, dark, Vector3(0, -0.015, -0.045), 0.024, 0.004, Vector3.RIGHT, Vector3(1.4, 1.6, 1.0))
-	_rod(gun, steel, Vector3(0, -0.005, -0.045), Vector3(0, -0.03, -0.04), 0.0045, 0.004, 8)
-	# Folded wire stock along the left side.
-	for y: float in [0.03, 0.085]:
-		_rod(gun, steel, Vector3(-0.03, y, 0.04), Vector3(-0.03, y, -0.2), 0.005, 0.005, 8)
-	_rod(gun, steel, Vector3(-0.03, 0.03, -0.2), Vector3(-0.03, 0.085, -0.2), 0.005, 0.005, 8)
-	_pan(gun, dark, Vector3(-0.03, 0.058, 0.045), Vector3(0.012, 0.075, 0.02), Vector3.ZERO, 0.005)
-
-	_build_hand(root, false)
-
-	var muzzle := Marker3D.new()
-	muzzle.name = "Muzzle"
-	muzzle.position = Vector3(0, axis, -0.51)
-	root.add_child(muzzle)
-
-
-## Bolt-action sniper rifle: long fluted barrel with a muzzle brake, scope on
-## two rings, box magazine, bolt handle and a skeleton stock going back.
-static func _build_sniper(root: Node3D) -> void:
-	var dark := _flat(Color(0.11, 0.12, 0.14), 0.5, 0.45)
-	var body := _flat(Color(0.32, 0.36, 0.28), 0.75, 0.1)  # olive polymer
-	var steel := _flat(Color(0.55, 0.58, 0.63), 0.3, 0.7)
-	var lens := _glow(Color(0.35, 0.8, 1.0), 1.2)
-	var accent := _flat(Color(0.95, 0.45, 0.1), 0.6)
-	var energy := _glow(Color(1.0, 0.12, 0.1), 2.5)  # red
-
-	var rifle := Node3D.new()
-	rifle.name = "Gun"
-	root.add_child(rifle)
-	var axis := 0.075
-
-	# Receiver and chassis.
-	_pan(rifle, dark, Vector3(0, 0.06, -0.09), Vector3(0.052, 0.06, 0.32), Vector3.ZERO, 0.02)
-	_pan(rifle, body, Vector3(0, 0.025, -0.1), Vector3(0.06, 0.05, 0.42), Vector3.ZERO, 0.022)
-	# Handguard with vent slots, around the barrel.
-	_pan(rifle, body, Vector3(0, 0.07, -0.43), Vector3(0.056, 0.06, 0.32), Vector3.ZERO, 0.024)
-	for k in 5:
-		for side: float in [-1.0, 1.0]:
-			_pan(rifle, dark, Vector3(0.028 * side, 0.072, -0.32 - 0.05 * k), Vector3(0.006, 0.016, 0.03))
-	# Barrel: fluted (rings), then the muzzle brake.
-	_rod(rifle, dark, Vector3(0, axis, -0.25), Vector3(0, axis, -0.98), 0.016, 0.013, 16, Vector3.ONE, 0.004)
-	for k in 4:
-		_ring(rifle, steel, Vector3(0, axis, -0.62 - 0.06 * k), 0.0155, 0.003, Vector3.BACK)
-	_rod(rifle, steel, Vector3(0, axis, -0.94), Vector3(0, axis, -1.03), 0.022, 0.022, 16, Vector3.ONE, 0.006)
-	for k in 3:
-		_ring(rifle, dark, Vector3(0, axis, -0.955 - 0.025 * k), 0.0225, 0.004, Vector3.BACK)
-	# Glowing energy band where the barrel leaves the handguard, core in the
-	# muzzle brake, charge strip on the handguard and along both chassis sides.
-	_ring(rifle, energy, Vector3(0, axis, -0.6), 0.0165, 0.005, Vector3.BACK)
-	_ball(rifle, energy, Vector3(0, axis, -1.028), Vector3.ONE * 0.012)
-	_pan(rifle, energy, Vector3(0, 0.101, -0.45), Vector3(0.008, 0.006, 0.22))
-	for side: float in [-1.0, 1.0]:
-		_pan(rifle, energy, Vector3(0.0305 * side, 0.025, -0.16), Vector3(0.004, 0.008, 0.2))
-	# Scope: tube, front and rear bells, turrets, two mount rings.
-	var scope_y := 0.155
-	_rod(rifle, dark, Vector3(0, scope_y, 0.06), Vector3(0, scope_y, -0.28), 0.019, 0.019, 18, Vector3.ONE, 0.004)
-	_rod(rifle, dark, Vector3(0, scope_y, -0.24), Vector3(0, scope_y, -0.33), 0.022, 0.032, 18, Vector3.ONE, 0.005)
-	_rod(rifle, dark, Vector3(0, scope_y, 0.03), Vector3(0, scope_y, 0.1), 0.026, 0.021, 18, Vector3.ONE, 0.005)
-	_ball(rifle, lens, Vector3(0, scope_y, -0.332), Vector3(0.028, 0.028, 0.004))
-	_ball(rifle, _flat(Color(0.05, 0.08, 0.1), 0.05, 0.9), Vector3(0, scope_y, 0.102), Vector3(0.02, 0.02, 0.003))
-	_ring(rifle, accent, Vector3(0, scope_y, -0.31), 0.032, 0.004, Vector3.BACK)
-	_rod(rifle, steel, Vector3(0, scope_y + 0.015, -0.08), Vector3(0, scope_y + 0.045, -0.08), 0.013, 0.013, 12, Vector3.ONE, 0.004)
-	_rod(rifle, steel, Vector3(0.015, scope_y, -0.08), Vector3(0.045, scope_y, -0.08), 0.012, 0.012, 12, Vector3.ONE, 0.004)
-	for z: float in [0.0, -0.17]:
-		_ring(rifle, steel, Vector3(0, scope_y, z), 0.022, 0.006, Vector3.BACK)
-		_pan(rifle, steel, Vector3(0, 0.11, z), Vector3(0.02, 0.05, 0.022))
-	# Box magazine in front of the grip.
-	_pan(rifle, dark, Vector3(0, -0.035, -0.115), Vector3(0.042, 0.1, 0.075), Vector3(8, 0, 0), 0.012)
-	_pan(rifle, steel, Vector3(0, -0.085, -0.122), Vector3(0.046, 0.014, 0.08), Vector3(8, 0, 0))
-	# Bolt handle on the right, with its round knob.
-	_rod(rifle, steel, Vector3(0.026, 0.07, 0.03), Vector3(0.07, 0.04, 0.04), 0.007, 0.006, 8)
-	_ball(rifle, dark, Vector3(0.072, 0.038, 0.04), Vector3.ONE * 0.014)
-	# Pistol grip (same line as the hand), trigger guard and trigger.
-	_rod(rifle, body, Vector3(0, 0.0, 0.012), Vector3(0, -0.125, 0.043), 0.028, 0.026, 14, Vector3(0.8, 1, 1.2))
-	_pan(rifle, dark, Vector3(0, -0.128, 0.045), Vector3(0.046, 0.014, 0.072), Vector3(-14, 0, 0))
-	_ring(rifle, dark, Vector3(0, -0.015, -0.045), 0.024, 0.004, Vector3.RIGHT, Vector3(1.4, 1.6, 1.0))
-	_rod(rifle, steel, Vector3(0, -0.005, -0.045), Vector3(0, -0.03, -0.04), 0.0045, 0.004, 8)
-	# Skeleton stock going back to the shoulder, with a rubber butt pad.
-	_rod(rifle, body, Vector3(0, 0.05, 0.07), Vector3(0, 0.07, 0.42), 0.022, 0.02, 12, Vector3(1, 1, 0.9))
-	_rod(rifle, body, Vector3(0, -0.01, 0.07), Vector3(0, -0.03, 0.4), 0.018, 0.016, 12)
-	_pan(rifle, dark, Vector3(0, 0.02, 0.43), Vector3(0.05, 0.14, 0.03), Vector3.ZERO, 0.012)
-	_pan(rifle, body, Vector3(0, 0.1, 0.3), Vector3(0.04, 0.025, 0.12), Vector3.ZERO, 0.01)  # cheek rest
-
-	_build_hand(root, false)
-
-	var muzzle := Marker3D.new()
-	muzzle.name = "Muzzle"
-	muzzle.position = Vector3(0, axis, -1.04)
-	root.add_child(muzzle)
-
-
-## Heavy pistol: a long square slide of bare steel over a dark frame, with
-## a fat muzzle and golden energy.
-static func _build_magnum(root: Node3D) -> void:
-	var dark := _flat(Color(0.1, 0.1, 0.12), 0.45, 0.45)
-	var steel := _flat(Color(0.62, 0.64, 0.68), 0.25, 0.8)
-	var energy := _glow(Color(1.0, 0.72, 0.2), 2.5)
-	var gun := Node3D.new()
-	gun.name = "Gun"
-	root.add_child(gun)
-	var axis := 0.07
-	# Frame, then the slide: square, flattened on top, ribbed at the back.
-	_pan(gun, dark, Vector3(0, 0.022, -0.12), Vector3(0.054, 0.06, 0.31), Vector3.ZERO, 0.016)
-	_pan(gun, steel, Vector3(0, 0.074, -0.14), Vector3(0.06, 0.06, 0.38), Vector3.ZERO, 0.01)
-	_pan(gun, steel, Vector3(0, 0.104, -0.16), Vector3(0.034, 0.016, 0.33), Vector3.ZERO, 0.005)
-	for k in 6:
-		_pan(gun, dark, Vector3(0, 0.074, 0.034 - 0.012 * k), Vector3(0.063, 0.042, 0.005))
-	# Muzzle, gas ports on top with the energy showing through.
-	_rod(gun, dark, Vector3(0, axis, -0.32), Vector3(0, axis, -0.37), 0.021, 0.021, 16, Vector3.ONE, 0.005)
-	_ball(gun, energy, Vector3(0, axis, -0.368), Vector3.ONE * 0.013)
-	for k in 3:
-		_pan(gun, energy, Vector3(0, 0.1125, -0.24 - 0.026 * k), Vector3(0.018, 0.005, 0.012))
-	for side: float in [-1.0, 1.0]:
-		_pan(gun, energy, Vector3(0.0305 * side, 0.066, -0.2), Vector3(0.004, 0.007, 0.15))
-		_ball(gun, steel, Vector3(0.027 * side, 0.02, -0.24), Vector3.ONE * 0.006, 8)
-		_pan(gun, dark, Vector3(0.012 * side, 0.12, 0.03), Vector3(0.008, 0.018, 0.016))
-	_pan(gun, dark, Vector3(0, 0.12, -0.31), Vector3(0.007, 0.02, 0.022))
-	# Hammer.
-	_rod(gun, steel, Vector3(0, 0.06, 0.05), Vector3(0, 0.1, 0.072), 0.008, 0.007, 8)
-	# Pistol grip (same line as the hand), trigger guard and trigger.
-	_rod(gun, dark, Vector3(0, 0.0, 0.012), Vector3(0, -0.125, 0.043), 0.028, 0.026, 14, Vector3(0.8, 1, 1.2))
-	_pan(gun, dark, Vector3(0, -0.128, 0.045), Vector3(0.046, 0.014, 0.072), Vector3(-14, 0, 0))
-	_ring(gun, dark, Vector3(0, -0.015, -0.045), 0.024, 0.004, Vector3.RIGHT, Vector3(1.4, 1.6, 1.0))
-	_rod(gun, steel, Vector3(0, -0.005, -0.045), Vector3(0, -0.03, -0.04), 0.0045, 0.004, 8)
-	_finish_gun(root, Vector3(0, axis, -0.385))
-
-
-## Pump shotgun: a thick barrel over its magazine tube, the ribbed pump around
-## it, shells on the side and a solid stock.
-static func _build_shotgun(root: Node3D) -> void:
-	var dark := _flat(Color(0.11, 0.11, 0.13), 0.5, 0.45)
-	var body := _flat(Color(0.24, 0.2, 0.18), 0.75, 0.1)
-	var steel := _flat(Color(0.5, 0.52, 0.56), 0.3, 0.7)
-	var brass := _flat(Color(0.85, 0.62, 0.25), 0.35, 0.7)
-	var shell := _flat(Color(0.75, 0.12, 0.08), 0.6)
-	var energy := _glow(Color(1.0, 0.4, 0.08), 2.5)
-	var gun := Node3D.new()
-	gun.name = "Gun"
-	root.add_child(gun)
-	var axis := 0.085
-	# Receiver, with the loading port and a rail of shells on the left.
-	_pan(gun, dark, Vector3(0, 0.055, -0.1), Vector3(0.056, 0.09, 0.3), Vector3.ZERO, 0.02)
-	_pan(gun, steel, Vector3(0.029, 0.07, -0.12), Vector3(0.005, 0.03, 0.09))
-	for k in 4:
-		var z := -0.04 - 0.032 * k
-		_rod(gun, shell, Vector3(-0.038, 0.045, z), Vector3(-0.038, 0.09, z), 0.011, 0.011, 10, Vector3.ONE, 0.002)
-		_rod(gun, brass, Vector3(-0.038, 0.03, z), Vector3(-0.038, 0.045, z), 0.0118, 0.0118, 10, Vector3.ONE, 0.002)
-	# Barrel and magazine tube, held together near the muzzle.
-	_rod(gun, dark, Vector3(0, axis, -0.24), Vector3(0, axis, -0.78), 0.02, 0.019, 16, Vector3.ONE, 0.004)
-	_rod(gun, steel, Vector3(0, 0.04, -0.24), Vector3(0, 0.04, -0.7), 0.0175, 0.0175, 16, Vector3.ONE, 0.006)
-	_pan(gun, dark, Vector3(0, 0.062, -0.67), Vector3(0.03, 0.075, 0.022), Vector3.ZERO, 0.008)
-	_ring(gun, energy, Vector3(0, axis, -0.62), 0.021, 0.005, Vector3.BACK)
-	_ring(gun, energy, Vector3(0, axis, -0.775), 0.017, 0.005, Vector3.BACK)
-	_ball(gun, brass, Vector3(0, 0.11, -0.765), Vector3.ONE * 0.006, 8)
-	# Pump.
-	_rod(gun, body, Vector3(0, 0.04, -0.34), Vector3(0, 0.04, -0.54), 0.034, 0.032, 16, Vector3.ONE, 0.01)
-	for k in 6:
-		_ring(gun, dark, Vector3(0, 0.04, -0.365 - 0.03 * k), 0.0335, 0.004, Vector3.BACK)
-	# Stock and its rubber pad.
-	_rod(gun, body, Vector3(0, 0.045, 0.04), Vector3(0, 0.0, 0.36), 0.028, 0.045, 14, Vector3(0.7, 1, 1), 0.012)
-	_pan(gun, dark, Vector3(0, 0.0, 0.365), Vector3(0.05, 0.11, 0.026), Vector3(-8, 0, 0), 0.01)
-	# Pistol grip (same line as the hand), trigger guard and trigger.
-	_rod(gun, body, Vector3(0, 0.0, 0.012), Vector3(0, -0.125, 0.043), 0.028, 0.026, 14, Vector3(0.8, 1, 1.2))
-	_pan(gun, dark, Vector3(0, -0.128, 0.045), Vector3(0.046, 0.014, 0.072), Vector3(-14, 0, 0))
-	_ring(gun, dark, Vector3(0, -0.015, -0.045), 0.024, 0.004, Vector3.RIGHT, Vector3(1.4, 1.6, 1.0))
-	_rod(gun, steel, Vector3(0, -0.005, -0.045), Vector3(0, -0.03, -0.04), 0.0045, 0.004, 8)
-	_finish_gun(root, Vector3(0, axis, -0.79))
-
-
-## AK-47: wooden furniture, the gas tube over the barrel, the long curved
-## magazine and the tall front sight.
-static func _build_ak47(root: Node3D) -> void:
-	var dark := _flat(Color(0.1, 0.1, 0.115), 0.45, 0.5)
-	var wood := _flat(Color(0.5, 0.24, 0.1), 0.55)
-	var steel := _flat(Color(0.5, 0.52, 0.56), 0.3, 0.7)
-	var energy := _glow(Color(1.0, 0.28, 0.08), 2.5)
-	var gun := Node3D.new()
-	gun.name = "Gun"
-	root.add_child(gun)
-	var axis := 0.07
-	# Receiver and its ribbed, rounded cover.
-	_pan(gun, dark, Vector3(0, 0.045, -0.11), Vector3(0.05, 0.07, 0.33), Vector3.ZERO, 0.012)
-	_rod(gun, dark, Vector3(0, 0.082, 0.04), Vector3(0, 0.082, -0.22), 0.024, 0.024, 14, Vector3.ONE, 0.008)
-	for k in 4:
-		_ring(gun, steel, Vector3(0, 0.082, 0.0 - 0.04 * k), 0.0235, 0.0025, Vector3.BACK)
-	# Right side: ejection port, bolt handle and the long selector.
-	_pan(gun, steel, Vector3(0.0255, 0.07, -0.13), Vector3(0.004, 0.018, 0.08))
-	_rod(gun, steel, Vector3(0.024, 0.072, -0.17), Vector3(0.052, 0.072, -0.17), 0.006, 0.006, 8)
-	_pan(gun, steel, Vector3(0.0265, 0.035, -0.03), Vector3(0.004, 0.012, 0.13), Vector3(6, 0, 0))
-	# Wooden handguard under the barrel and around the gas tube.
-	_pan(gun, wood, Vector3(0, 0.05, -0.38), Vector3(0.054, 0.052, 0.21), Vector3.ZERO, 0.018)
-	_rod(gun, wood, Vector3(0, 0.1, -0.28), Vector3(0, 0.1, -0.46), 0.02, 0.019, 14, Vector3.ONE, 0.006)
-	for side: float in [-1.0, 1.0]:
-		_pan(gun, energy, Vector3(0.0275 * side, 0.055, -0.38), Vector3(0.004, 0.008, 0.15))
-	# Barrel, gas block, front sight and slanted muzzle.
-	_rod(gun, dark, Vector3(0, axis, -0.27), Vector3(0, axis, -0.72), 0.0125, 0.0115, 14, Vector3.ONE, 0.003)
-	_rod(gun, steel, Vector3(0, 0.1, -0.46), Vector3(0, 0.1, -0.54), 0.012, 0.012, 12, Vector3.ONE, 0.003)
-	_pan(gun, dark, Vector3(0, 0.086, -0.54), Vector3(0.026, 0.055, 0.03), Vector3(20, 0, 0), 0.008)
-	_pan(gun, dark, Vector3(0, 0.1, -0.655), Vector3(0.012, 0.075, 0.022), Vector3.ZERO, 0.004)
-	_ring(gun, dark, Vector3(0, 0.14, -0.655), 0.012, 0.0035, Vector3.BACK)
-	_rod(gun, steel, Vector3(0, axis, -0.7), Vector3(0, axis, -0.755), 0.017, 0.016, 14, Vector3.ONE, 0.004)
-	_ball(gun, energy, Vector3(0, axis, -0.753), Vector3.ONE * 0.009)
-	# Rear sight.
-	_pan(gun, dark, Vector3(0, 0.112, -0.24), Vector3(0.026, 0.018, 0.05), Vector3(6, 0, 0), 0.005)
-	# Magazine: four pieces along an arc, bending forward.
-	var arc: Array[Vector3] = [Vector3(0, 0.01, -0.145), Vector3(0, -0.055, -0.152), Vector3(0, -0.115, -0.172),
-		Vector3(0, -0.168, -0.205), Vector3(0, -0.21, -0.248)]
-	for k in 4:
-		_rod(gun, dark, arc[k], arc[k + 1], 0.024, 0.024, 12, Vector3(0.75, 1.12, 1.55), 0.004)
-	_ball(gun, steel, arc[4], Vector3(0.019, 0.008, 0.038), 10, Vector3(-46, 0, 0))
-	# Wooden stock.
-	_rod(gun, wood, Vector3(0, 0.05, 0.05), Vector3(0, 0.0, 0.37), 0.026, 0.044, 14, Vector3(0.7, 1, 1), 0.01)
-	_pan(gun, steel, Vector3(0, 0.0, 0.372), Vector3(0.042, 0.105, 0.012), Vector3(-9, 0, 0), 0.005)
-	# Pistol grip (same line as the hand), trigger guard and trigger.
-	_rod(gun, wood, Vector3(0, 0.0, 0.012), Vector3(0, -0.125, 0.043), 0.028, 0.026, 14, Vector3(0.8, 1, 1.2))
-	_pan(gun, dark, Vector3(0, -0.128, 0.045), Vector3(0.046, 0.014, 0.072), Vector3(-14, 0, 0))
-	_ring(gun, dark, Vector3(0, -0.015, -0.045), 0.024, 0.004, Vector3.RIGHT, Vector3(1.4, 1.6, 1.0))
-	_rod(gun, steel, Vector3(0, -0.005, -0.045), Vector3(0, -0.03, -0.04), 0.0045, 0.004, 8)
-	_finish_gun(root, Vector3(0, axis, -0.765))
-
-
-## M4: flat-topped receiver with a holographic sight, railed handguard, a
-## triangular front sight and a sliding stock on its tube.
-static func _build_m4(root: Node3D) -> void:
-	var dark := _flat(Color(0.1, 0.11, 0.125), 0.55, 0.35)
-	var body := _flat(Color(0.2, 0.22, 0.25), 0.65, 0.2)
-	var steel := _flat(Color(0.55, 0.58, 0.63), 0.3, 0.7)
-	var glass := _flat(Color(0.2, 0.35, 0.4), 0.05, 0.8)
-	var dot := _glow(Color(1.0, 0.15, 0.1), 3.0)
-	var energy := _glow(Color(0.25, 0.5, 1.0), 2.8)
-	var gun := Node3D.new()
-	gun.name = "Gun"
-	root.add_child(gun)
-	var axis := 0.072
-	# Upper and lower receivers, magazine well, ejection port and its bump.
-	_pan(gun, body, Vector3(0, 0.074, -0.11), Vector3(0.048, 0.05, 0.31), Vector3.ZERO, 0.014)
-	_pan(gun, dark, Vector3(0, 0.03, -0.09), Vector3(0.044, 0.05, 0.25), Vector3.ZERO, 0.012)
-	_pan(gun, dark, Vector3(0, 0.0, -0.165), Vector3(0.046, 0.065, 0.085), Vector3.ZERO, 0.01)
-	_pan(gun, steel, Vector3(0.0245, 0.076, -0.13), Vector3(0.004, 0.02, 0.075))
-	_ball(gun, body, Vector3(0.026, 0.07, -0.065), Vector3(0.01, 0.014, 0.018), 10)
-	# Handguard: railed on its four sides, with cooling slots.
-	_pan(gun, dark, Vector3(0, axis, -0.39), Vector3(0.052, 0.054, 0.25), Vector3.ZERO, 0.016)
-	for k in 8:
-		var z := -0.285 - 0.03 * k
-		_pan(gun, body, Vector3(0, 0.102, z), Vector3(0.022, 0.009, 0.014))
-		_pan(gun, body, Vector3(0, 0.042, z), Vector3(0.022, 0.009, 0.014))
-	for side: float in [-1.0, 1.0]:
-		_pan(gun, energy, Vector3(0.0265 * side, axis, -0.39), Vector3(0.004, 0.008, 0.18))
-	# Barrel, front sight and flash hider.
-	_rod(gun, dark, Vector3(0, axis, -0.5), Vector3(0, axis, -0.68), 0.0115, 0.011, 14, Vector3.ONE, 0.003)
-	_rod(gun, dark, Vector3(0, axis, -0.54), Vector3(0, 0.135, -0.565), 0.007, 0.005, 8)
-	_rod(gun, dark, Vector3(0, axis, -0.6), Vector3(0, 0.135, -0.57), 0.007, 0.005, 8)
-	_ring(gun, energy, Vector3(0, axis, -0.625), 0.0125, 0.004, Vector3.BACK)
-	_rod(gun, steel, Vector3(0, axis, -0.665), Vector3(0, axis, -0.72), 0.0165, 0.0165, 14, Vector3.ONE, 0.004)
-	for k in 2:
-		_ring(gun, dark, Vector3(0, axis, -0.685 - 0.018 * k), 0.0168, 0.003, Vector3.BACK)
-	_ball(gun, energy, Vector3(0, axis, -0.718), Vector3.ONE * 0.009)
-	# Top rail and holographic sight.
-	for k in 9:
-		_pan(gun, dark, Vector3(0, 0.103, 0.03 - 0.034 * k), Vector3(0.022, 0.009, 0.018))
-	_pan(gun, dark, Vector3(0, 0.12, -0.12), Vector3(0.04, 0.026, 0.09), Vector3.ZERO, 0.008)
-	for side: float in [-1.0, 1.0]:
-		_pan(gun, dark, Vector3(0.019 * side, 0.15, -0.14), Vector3(0.005, 0.045, 0.03))
-	_pan(gun, dark, Vector3(0, 0.173, -0.14), Vector3(0.043, 0.005, 0.03))
-	_pan(gun, glass, Vector3(0, 0.15, -0.145), Vector3(0.034, 0.04, 0.002))
-	_ball(gun, dot, Vector3(0, 0.15, -0.142), Vector3.ONE * 0.003, 8)
-	# Magazine, bent once.
-	_pan(gun, body, Vector3(0, -0.07, -0.168), Vector3(0.034, 0.11, 0.068), Vector3(4, 0, 0), 0.008)
-	_pan(gun, body, Vector3(0, -0.155, -0.18), Vector3(0.034, 0.09, 0.068), Vector3(13, 0, 0), 0.008)
-	_pan(gun, dark, Vector3(0, -0.2, -0.191), Vector3(0.04, 0.014, 0.076), Vector3(13, 0, 0))
-	# Tube and sliding stock.
-	_rod(gun, steel, Vector3(0, 0.06, 0.04), Vector3(0, 0.06, 0.3), 0.016, 0.016, 14, Vector3.ONE, 0.004)
-	_pan(gun, dark, Vector3(0, 0.05, 0.26), Vector3(0.042, 0.06, 0.15), Vector3.ZERO, 0.014)
-	_pan(gun, dark, Vector3(0, 0.0, 0.3), Vector3(0.034, 0.075, 0.07), Vector3(-28, 0, 0), 0.012)
-	_pan(gun, body, Vector3(0, 0.02, 0.342), Vector3(0.044, 0.135, 0.02), Vector3.ZERO, 0.008)
-	# Pistol grip (same line as the hand), trigger guard and trigger.
-	_rod(gun, dark, Vector3(0, 0.0, 0.012), Vector3(0, -0.125, 0.043), 0.028, 0.026, 14, Vector3(0.8, 1, 1.2))
-	_pan(gun, dark, Vector3(0, -0.128, 0.045), Vector3(0.046, 0.014, 0.072), Vector3(-14, 0, 0))
-	_ring(gun, dark, Vector3(0, -0.015, -0.045), 0.024, 0.004, Vector3.RIGHT, Vector3(1.4, 1.6, 1.0))
-	_rod(gun, steel, Vector3(0, -0.005, -0.045), Vector3(0, -0.03, -0.04), 0.0045, 0.004, 8)
-	_finish_gun(root, Vector3(0, axis, -0.73))
-
-
-## The hand on the grip, and the mark where shots leave.
-static func _finish_gun(root: Node3D, muzzle_at: Vector3) -> void:
-	_build_hand(root, false)
-	var muzzle := Marker3D.new()
-	muzzle.name = "Muzzle"
-	muzzle.position = muzzle_at
-	root.add_child(muzzle)
+	_merge(device)
+	_merge(finger)
+	_detail = 1.35
+	_no_shadows(root)
+	return root
 
 
 # --------------------------------------------------------------- enemies ----
@@ -1339,18 +855,16 @@ static func _pivot(parent: Node3D, pivot_name: String, at: Vector3, rest_x := 0.
 
 ## A weapon for a body to hold (no first-person hand), named "Weapon" so that
 ## a corpse drops it. Empty for the bomb, which the hands hold on their own.
-static func build_held_weapon(kind: String) -> Node3D:
+static func build_held_weapon(kind: String, color := UNCLAIMED) -> Node3D:
 	if kind == "bomb":
 		var none := Node3D.new()
 		none.name = "Weapon"
 		none.add_child(Marker3D.new())
 		none.get_child(0).name = "Muzzle"
 		return none
-	var gun := build_weapon(kind)
+	var gun := _bare_weapon(kind, color)
 	gun.set_meta("kind", kind)
-	var hand := gun.get_node_or_null("Hand")
-	if hand:
-		hand.free()
+	_no_shadows(gun)
 	return gun
 
 

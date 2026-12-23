@@ -1,7 +1,7 @@
 # FpsGame — prototype FPS Godot 4
 
 Tout est généré en code (GDScript) : entrées, arène, caisses physiques, joueur, armes, grenades, réticule, drapeaux, bombe.
-Seuls le corps des soldats (`assets/characters`, modélisé dans Blender), les voix de l'annonceur (`assets/sfx`) et les polices du HUD (`assets/fonts`) sont des fichiers ;
+Seuls le corps des soldats (`assets/characters`), les armes et la bombe (`assets/weapons`), modélisés dans Blender, les voix de l'annonceur (`assets/sfx`) et les polices du HUD (`assets/fonts`) sont des fichiers ;
 les crédits et licences des voix et des polices sont dans le `CREDITS.md` de leur dossier.
 
 ## Lancer
@@ -305,7 +305,10 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - `scripts/pause_menu.gd` — menu pause (Échap) : score, règles, réglages, recommencer, quitter.
 - `scripts/minimap.gd` — minicarte (haut gauche) : murs, étage, rampes, alliés, ennemis repérés, drapeaux et bases
   ou sites de bombe et bombe, joueur.
-- `scripts/models.gd` — modèles 3D générés : pistolet + main, animations des soldats.
+- `scripts/models.gd` — modèles 3D : assemblage des armes et des mains, prises en main, équipement de la boutique.
+- `scripts/weapon_body.gd` — armes, grenades et bombe : maillages et textures Blender (`assets/weapons`), couleurs des lumières.
+- `tools/weapons/` — script Blender qui modélise les armes et la bombe, cuit leurs textures et les exporte, en deux lots (`guns`, `gear`) :
+  `blender --background --factory-startup --python tools/weapons/build_arsenal.py -- guns`.
 - `scripts/gait.gd` — démarche des soldats : pas chassés, course, recul, marche accroupie, saut (chaque pied vise un point au sol).
 - `scripts/soldier_body.gd` — corps des soldats : maillages et textures Blender (`assets/characters`) posés sur les pivots animés.
 - `tools/characters/` — source Blender du soldat (`soldier.blend`) et script qui le modélise, cuit ses textures et l'exporte :

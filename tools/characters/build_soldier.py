@@ -364,15 +364,15 @@ def unwrap(objects):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def bake(objects, sources):
+def bake(objects, sources, folder=OUT, prefix="soldier"):
     """Bakes colour, normal and occlusion/roughness/metal maps."""
-    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(folder, exist_ok=True)
     use_cycles(24)
     scene = bpy.context.scene
     scene.render.bake.margin = 6
     images = {}
     for name in ("albedo", "normal", "orm"):
-        image = bpy.data.images.new("soldier_" + name, SIZE, SIZE)
+        image = bpy.data.images.new(prefix + "_" + name, SIZE, SIZE)
         image.colorspace_settings.name = "sRGB" if name == "albedo" else "Non-Color"
         images[name] = image
         for material, color, orm in sources:
@@ -387,7 +387,7 @@ def bake(objects, sources):
                 links.new(emission.outputs[0], output.inputs["Surface"])
         activate(objects)
         bpy.ops.object.bake(type="NORMAL" if name == "normal" else "EMIT", use_clear=True)
-        image.filepath_raw = os.path.join(OUT, f"soldier_{name}.png")
+        image.filepath_raw = os.path.join(folder, f"{prefix}_{name}.png")
         image.file_format = "PNG"
         image.save()
         print("baked", name)
@@ -485,4 +485,5 @@ def report(parts):
     print(f"{len(parts)} meshes, {total} triangles, from {low:.3f} to {high:.3f} m")
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -157,7 +157,7 @@ func _ready() -> void:
 	_material = _model.get_meta("body_material")
 	# The weapon (without the first-person hand), held against the chest: it
 	# moves with the torso, and the arms reach for it (see _animate).
-	var gun := Models.build_held_weapon(weapon)
+	var gun := Models.build_held_weapon(weapon, color)
 	_model.get_meta("rig")["Torso"].add_child(gun)
 	_gun = gun
 	_muzzle = gun.get_node("Muzzle")
@@ -1077,7 +1077,7 @@ func take_weapon(kind: String, in_magazine: int) -> void:
 	_ammo = in_magazine
 	_reload_left = 0.0
 	_gun.free()
-	_gun = Models.build_held_weapon(kind)
+	_gun = Models.build_held_weapon(kind, color)
 	_model.get_meta("rig")["Torso"].add_child(_gun)
 	_muzzle = _gun.get_node("Muzzle")
 

@@ -242,7 +242,7 @@ func _ready() -> void:
 
 	# One view model per weapon (hand included), only the one in hand is shown.
 	for kind: String in ORDER:
-		var view := Models.build_weapon(kind)
+		var view := Models.build_weapon(kind, color)
 		view.position = WEAPONS[kind].rest
 		view.visible = false
 		Models.set_layers(view, Models.VIEW_LAYER)
@@ -384,7 +384,7 @@ func _hold(kind: String) -> void:
 		return
 	if _held:
 		_held.free()
-	_held = Models.build_held_weapon(kind)
+	_held = Models.build_held_weapon(kind, color)
 	_model.get_meta("rig")["Torso"].add_child(_held)
 	_held_kind = kind
 	_own_view = -1
@@ -471,6 +471,8 @@ func take_place(new_slot: int, new_team: int, new_name: String, new_color: Color
 	if new_color == color:
 		return
 	color = new_color
+	for kind: String in _views:
+		Models.paint_weapon(_views[kind], color)
 	if _model:
 		_model.free()
 		_build_body()

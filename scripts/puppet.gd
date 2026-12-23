@@ -172,7 +172,7 @@ func _hold(kind: String) -> void:
 		return
 	if _held:
 		_held.free()
-	_held = Models.build_held_weapon(kind)
+	_held = Models.build_held_weapon(kind, color)
 	_model.get_meta("rig")["Torso"].add_child(_held)
 	_held_kind = kind
 

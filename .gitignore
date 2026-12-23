@@ -1,7 +1,8 @@
 .godot/
 *.import
-# Import settings of the soldier's textures (mipmaps, normal map).
+# Import settings of the soldier's and the weapons' textures (mipmaps, normal map).
 !assets/characters/*.import
+!assets/weapons/*.import
 export/
 .DS_Store
 .claude/settings.local.json
