@@ -215,7 +215,7 @@ func _ready() -> void:
 	_setup_environment()
 	preload("res://scripts/impacts.gd").warm_up()
 	Models.warm_up()  # sculpt the soldier model once now, not on the first spawn
-	Smoke.warm_up()
+	preload("res://scripts/fireball.gd").warm_up()  # and the smoke grenade's billows
 	if Net.online:
 		map = Net.lobby_map
 	if not LevelScript.MAPS.has(map):
@@ -2038,7 +2038,7 @@ func net_hit_marker(headshot: bool, killed: bool) -> void:
 
 func net_grenade_exploded(at: Vector3) -> void:
 	Sfx.play_at("explosion", at, 1.35)
-	Explosion.fireball(self, at + Vector3(0, 0.3, 0), 0.5)
+	Explosion.fireball(self, at + Vector3(0, 0.3, 0), false)
 
 
 ## A flash went off: dazzles the opponents of `team`, and whoever threw it.

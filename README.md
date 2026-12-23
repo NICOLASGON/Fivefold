@@ -326,7 +326,10 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - `scripts/grenade.gd` — grenade lancée (rebonds, roulement freiné) : explosive, flash ou fumigène.
 - `scripts/smoke.gd` — nuage du fumigène, et ce qu'il cache.
 - `shaders/smoke.gdshader` — aspect du nuage : fumée en volume, éclairée par le soleil.
-- `scripts/explosion.gd` — effet d'explosion et dégâts de souffle, partagés par la bombe et les grenades.
+- `scripts/explosion.gd` — dégâts de souffle, partagés par la bombe et les grenades, et éclat de la flash.
+- `scripts/fireball.gd` — aspect des explosions (réglages `GRENADE` et `BOMB`) : boule de feu qui refroidit en fumée
+  (`shaders/explosion.gdshader`), onde de choc (`shaders/shockwave.gdshader`), braises, débris, poussière, trace de brûlure,
+  secousse de la caméra (elle ne déplace pas la visée).
 - `scripts/main_menu.gd` — écran de départ : mode, carte, accès au réseau, aux réglages et aux commandes ; devient le salon en réseau.
 - `scripts/menu_shell.gd` — cadre commun de l'écran de départ et du menu pause : panneau, navigation, confirmations, aide des touches.
 - `scripts/menu_kit.gd` — thème des menus (couleurs, polices, états) et éléments réutilisables.
