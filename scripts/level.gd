@@ -12,6 +12,9 @@ extends Node3D
 ##   middle around a central block, and a hall on the east (covered at its
 ##   south end); a catwalk crosses all three over the block, with a ramp at
 ##   each end.
+## - "depot": about 81 x 84 m. A long open alley on the west leads to A, a
+##   covered tunnel on the east to B, and the middle to both; a bridge over it
+##   comes down on A, and the defenders have a perch over B.
 ##
 ## Ground plan, one character = one CELL x CELL square:
 ##   X  building (OUTER_HEIGHT: nobody sees or climbs over it)     .  floor
@@ -167,10 +170,71 @@ const SMALL_UPPER := [
 	"                     ",
 	"                     ",
 ]
+const DEPOT_GROUND := [
+	"XXXXXXXXXXXXXXXXXXXXXXXXXXX",
+	"X........XnnnnnnnXc.......X",
+	"X..m......nnnnnnn......o..X",
+	"X....A....nnnFnnn....B....X",
+	"X......m.XnnnnnnnX.m......X",
+	"X.c......XXX...XXX.....o..X",
+	"X........XXX...XXX..m.....X",
+	"X...XX.............XX...XXX",
+	"X...XX.m...###...m.XX...XXX",
+	"X...XXXX.........XXXX...XXX",
+	"X..mXXXX.........XXXX.m.XXX",
+	"X...XXXX..c...o..XXXX...XXX",
+	"X...XXXX.........XXXX...XXX",
+	"X...........m....XXXX...XXX",
+	"Xm..........o....XXXX...XXX",
+	"X...XXXX.........XXXX..mXXX",
+	"X...XXXX................XXX",
+	"X.m.XXXX..m.............XXX",
+	"X...XXXX.........XXXX...XXX",
+	"X...XXXXX.......XXXXX...XXX",
+	"X...c................m..XXX",
+	"X.......................XXX",
+	"XXXX...XXXXXXXXXXX....XXXXX",
+	"XXXX..sssssssssssss...XXXXX",
+	"XXXXm.sssssssssssss..cXXXXX",
+	"XXXX..ssssssfssssss...XXXXX",
+	"XXXX..sssmsssssmsss...XXXXX",
+	"XXXXXXXXXXXXXXXXXXXXXXXXXXX",
+]
+const DEPOT_UPPER := [
+	"                           ",
+	"                       ... ",
+	"                       ... ",
+	"                         ^ ",
+	"      v                  ^ ",
+	"      v                  ^ ",
+	"      v                    ",
+	"      ...                  ",
+	"        .            rrr   ",
+	"        .            rrr   ",
+	"        .........    rrr   ",
+	"        .........    rrr   ",
+	"                ^    rrr   ",
+	"                ^          ",
+	"                ^          ",
+	"                           ",
+	"                           ",
+	"                           ",
+	"                           ",
+	"                           ",
+	"                           ",
+	"                           ",
+	"                           ",
+	"                           ",
+	"                           ",
+	"                           ",
+	"                           ",
+	"                           ",
+]
 ## The maps, by id: name shown on the start screen and the two plans.
 const MAPS := {
 	"large": {"name": "Grande arène", "ground": LARGE_GROUND, "upper": LARGE_UPPER},
 	"small": {"name": "Petite arène", "ground": SMALL_GROUND, "upper": SMALL_UPPER},
+	"depot": {"name": "Dépôt", "ground": DEPOT_GROUND, "upper": DEPOT_UPPER},
 }
 const DEFAULT_MAP := "large"
 const FLOOR_CHARS := ".nsFfAB"

@@ -61,7 +61,7 @@ Jusqu'à 10 joueurs (5 par équipe) sur le même réseau ; des soldats IA prenne
   touches, pour viser sans décalage : c'est fait pour jouer entre gens de confiance, pas contre des tricheurs.
 
 ## Cartes
-Deux cartes au choix sur l'écran de départ (boutons « Carte », ou touche C) ; la dernière jouée
+Trois cartes au choix sur l'écran de départ (boutons « Carte », ou touche C) ; la dernière jouée
 est proposée d'office, même après avoir quitté le jeu. Elles sont décrites en ASCII dans `scripts/level.gd` (`MAPS`).
 
 ### Petite arène
@@ -69,6 +69,15 @@ Environ 63 × 66 m, pour des manches plus rapides (65 m du départ sud aux sites
 Les deux zones de départ ne s'ouvrent que sur les côtés. Trois chemins courts : une ruelle à l'ouest, le milieu
 autour d'un bloc central, et une halle à l'est, couverte au sud ; une passerelle à l'étage traverse les trois
 au-dessus du bloc, avec une rampe à chaque bout.
+
+### Dépôt
+Environ 81 × 84 m, entre les deux autres, pensée pour le mode Bombe : 85 m du départ sud à chacun des sites, et
+24 m pour les défenseurs. Trois chemins mènent au nord :
+- à l'ouest, une longue ruelle à découvert qui débouche sur A ;
+- au milieu, une cour d'où l'on rejoint les deux sites ; une rampe y monte à une passerelle qui redescend sur A ;
+- à l'est, un tunnel couvert qui mène à B, surveillé par un perchoir au fond du site.
+
+Deux passages relient la cour à la ruelle et au tunnel, pour changer de site en route.
 
 ### Grande arène
 Arène originale d'environ 100 × 115 m, à l'échelle des grandes cartes de ce genre de jeu, entourée de bâtiments
@@ -298,7 +307,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - `scripts/arena_markers.gd` — panneaux des objectifs plantés dans l'arène de l'écran de départ.
 - `scripts/settings.gd` — préférences du joueur (autoload `Settings`).
 - `scripts/net.gd` — réseau local (autoload `Net`) : connexion, recherche des parties, salon, messages entre machines.
-  Augmenter `VERSION` quand les messages changent.
+  Augmenter `VERSION` quand les messages ou les cartes changent.
 - `scripts/net_page.gd` — page du réseau local : parties trouvées, création, adresse.
 - `scripts/lobby_page.gd` — page du salon : équipes, mode et carte choisis par l'hôte.
 - `scripts/puppet.gd` — double d'un joueur ou d'un soldat simulé sur une autre machine.
