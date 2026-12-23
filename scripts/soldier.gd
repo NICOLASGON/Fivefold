@@ -18,6 +18,7 @@ const PlayerScript := preload("res://scripts/player.gd")
 const GrenadeScript := preload("res://scripts/grenade.gd")
 const FlagScript := preload("res://scripts/flag.gd")
 const BombScript := preload("res://scripts/bomb.gd")
+const Skills := preload("res://scripts/skills.gd")
 const HudCanvas := preload("res://scripts/hud_canvas.gd")
 
 const MAX_HEALTH := 100
@@ -40,6 +41,8 @@ var team := 1
 ## Place in the match (see main.gd), and not a player.
 var slot := -1
 var human := false
+## How good it is: one of the LEVELS of skills.gd.
+var skill: Dictionary = Skills.LEVELS[Skills.DEFAULT]
 var display_name := "Soldat"
 var weapon := "smg"
 ## Its money and what it bought (see economy.gd), kept by the game.
@@ -317,7 +320,7 @@ func _perceive() -> void:
 	if best:
 		if best != _target:
 			# New target: it takes a moment to react (longer through a scope).
-			_reaction = randf_range(0.6, 0.95) if weapon == "sniper" else randf_range(0.3, 0.6)
+			_reaction = (randf_range(0.6, 0.95) if weapon == "sniper" else randf_range(0.3, 0.6)) * skill.reaction
 		_target = best
 		_last_seen = best.global_position
 		_last_seen_time = _now()
@@ -892,9 +895,9 @@ func _consider_grenade() -> void:
 		aim = smoked  # no wait: it opens the way
 		kind = "smoke"
 	elif is_instance_valid(_target) and _target.is_alive():
-		if ready and randf() < 0.035:
+		if ready and randf() < 0.035 * skill.grenades:
 			aim = _target.global_position
-	elif ready and _now() - _last_seen_time < 3.0 and randf() < 0.3:
+	elif ready and _now() - _last_seen_time < 3.0 and randf() < 0.3 * skill.grenades:
 		aim = _last_seen
 		if purse.get("flash", 0) > 0 and (kind == "" or randf() < 0.6):
 			kind = "flash"
@@ -999,16 +1002,18 @@ func _try_fire() -> void:
 			_fire_cooldown = randf_range(1.6, 2.4)
 		_:
 			_fire_cooldown = randf_range(0.3, 0.55)
+	if _fire_cooldown > stats.interval:
+		_fire_cooldown = maxf(_fire_cooldown * skill.pause, stats.interval)
 
 	var from := _muzzle.global_position
-	var aim: Vector3 = _target.head_point() if randf() < 0.12 else _target.aim_point()
+	var aim: Vector3 = _target.head_point() if randf() < skill.head else _target.aim_point()
 	var distance := from.distance_to(aim)
-	var error := 0.28 + 0.016 * distance
+	var error: float = (0.28 + 0.016 * distance) * skill.error
 	var target_velocity: Vector3 = _target.get_real_velocity() if _target.has_method("get_real_velocity") else Vector3.ZERO
 	if Vector2(target_velocity.x, target_velocity.z).length() > 2.0:
 		error *= 1.5
 	# Its aim trails behind someone who moves, more so from far away.
-	var trail := distance * TRAIL * 2.0 * randf()
+	var trail: float = distance * TRAIL * 2.0 * randf() * skill.trail
 	if weapon == "sniper":
 		error *= 0.35
 		trail *= 0.35

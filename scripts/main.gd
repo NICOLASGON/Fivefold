@@ -35,6 +35,7 @@ const FlagScript := preload("res://scripts/flag.gd")
 const BombScript := preload("res://scripts/bomb.gd")
 const MainMenuScript := preload("res://scripts/main_menu.gd")
 const PuppetScript := preload("res://scripts/puppet.gd")
+const Skills := preload("res://scripts/skills.gd")
 const ProjectileScript := preload("res://scripts/projectile.gd")
 const GrenadeScript := preload("res://scripts/grenade.gd")
 const Smoke := preload("res://scripts/smoke.gd")
@@ -279,7 +280,7 @@ func _frame_arena() -> void:
 
 func _on_pause_toggled(open: bool) -> void:
 	_hud.visible = not open
-	_pause_menu.match_info = {"mode": mode, "map": map, "score": _score, "kills": _kills}
+	_pause_menu.match_info = {"mode": mode, "map": map, "skill": _skill_id(), "score": _score, "kills": _kills}
 
 
 ## Everyone in the lobby sees the map picked by the host.
@@ -608,6 +609,8 @@ func _spawn_body(entry: Dictionary) -> void:
 		body = SoldierScript.new()
 		body.weapon = entry.weapon
 		body.purse = _purse_of(0, entry.team, entry.job)
+		if _roster.values().any(func(e: Dictionary) -> bool: return e.peer != 0 and e.team != entry.team):
+			body.skill = Skills.LEVELS[_skill_id()]
 		body.level = _level
 		if not _flags.is_empty():
 			body.own_flag = _flags[entry.team]
@@ -632,6 +635,11 @@ func _spawn_body(entry: Dictionary) -> void:
 		body.died.connect(_on_combatant_died)
 	add_child(body)
 	_bodies[entry.slot] = body
+
+
+## The level picked for the AI soldiers who face a player.
+func _skill_id() -> String:
+	return Net.lobby_skill if Net.online else Skills.known(Settings.last_skill)
 
 
 ## Host: what an AI soldier does this round (or this life).

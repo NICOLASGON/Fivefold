@@ -4,6 +4,7 @@ extends RefCounted
 ## action = amber and filled; keyboard or gamepad focus = an outline around
 ## the control, whatever its state.
 
+const Skills := preload("res://scripts/skills.gd")
 const HudCanvas := preload("res://scripts/hud_canvas.gd")
 
 const INK := HudCanvas.INK
@@ -286,7 +287,7 @@ static func mode_choices(parent: Control, compact: bool, action: Callable) -> Di
 		made[mode] = option
 		if compact:
 			continue
-		option.custom_minimum_size.y = 148
+		option.custom_minimum_size.y = 124
 		option.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		option.text = ""
 		var box := column(8)
@@ -317,9 +318,22 @@ static func map_choices(parent: Control, compact: bool, action: Callable) -> Dic
 		if not compact:
 			option.text += "\n%d × %d m" % [roundi(extent.x), roundi(extent.y)]
 			option.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			option.custom_minimum_size.y = 88
+			option.custom_minimum_size.y = 80
 		line.add_child(option)
 		made[map] = option
+	return made
+
+
+## Choice of how good the AI soldiers are. Returns {level id: Button}.
+static func skill_choices(parent: Control, action: Callable) -> Dictionary:
+	var line := row()
+	parent.add_child(line)
+	var group := ButtonGroup.new()
+	var made := {}
+	for skill: String in Skills.LEVELS:
+		var option := choice(Skills.LEVELS[skill].name, group, func() -> void: action.call(skill))
+		line.add_child(option)
+		made[skill] = option
 	return made
 
 

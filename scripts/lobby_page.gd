@@ -10,11 +10,12 @@ var _places := [[], []]  # per team: its lines, {name, tag}
 var _switch: Button
 var _mode_buttons := {}
 var _map_buttons := {}
+var _skill_buttons := {}
 var _status: Label
 
 
 func _init() -> void:
-	add_theme_constant_override("separation", 14)
+	add_theme_constant_override("separation", 11)
 	if Net.hosting:
 		add_child(Kit.heading("Ta partie"))
 		_build_address()
@@ -29,9 +30,9 @@ func _init() -> void:
 	add_child(_switch)
 
 	if Net.hosting:
-		add_child(Kit.gap(4))
 		_mode_buttons = Kit.mode_choices(self, true, func(mode: String) -> void: Net.set_lobby(Net.lobby_map, mode))
 		_map_buttons = Kit.map_choices(self, true, func(map: String) -> void: Net.set_lobby(map, Net.lobby_mode))
+		_skill_buttons = Kit.skill_choices(self, _pick_skill)
 		add_child(Kit.spacer())
 		var start := Kit.button("Lancer la partie", func() -> void: Net.start_match(Net.lobby_mode, Net.lobby_map), "Primary")
 		add_child(start)
@@ -40,6 +41,11 @@ func _init() -> void:
 		_status = Kit.paragraph("", 0, Kit.INK)
 		add_child(_status)
 		set_meta("first_focus", _switch)
+
+
+func _pick_skill(skill: String) -> void:
+	Settings.change(&"last_skill", skill)
+	Net.set_lobby(Net.lobby_map, Net.lobby_mode, skill)
 
 
 func _enter_tree() -> void:
@@ -122,7 +128,9 @@ func _refresh() -> void:
 	if Net.hosting:
 		_mode_buttons[Net.lobby_mode].button_pressed = true
 		_map_buttons[Net.lobby_map].button_pressed = true
+		_skill_buttons[Net.lobby_skill].button_pressed = true
 	else:
-		_status.text = "%s, %s.\n%s" % [Kit.MODES.get(Net.lobby_mode, {"name": ""}).name,
+		_status.text = "%s, %s, soldats IA : %s.\n%s" % [Kit.MODES.get(Net.lobby_mode, {"name": ""}).name,
 			Level.MAPS.get(Net.lobby_map, {"name": "carte inconnue"}).name,
+			Kit.Skills.LEVELS[Net.lobby_skill].name.to_lower(),
 			"Un match est en cours : tu entres en jeu à la prochaine manche." if Net.match_on else "L'hôte n'a pas encore lancé la partie."]

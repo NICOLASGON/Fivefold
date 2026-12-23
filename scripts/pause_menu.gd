@@ -63,7 +63,8 @@ func _match_page() -> Control:
 	var box := Kit.column(14)
 	var mode: Dictionary = Kit.MODES.get(match_info.get("mode", ""), {"name": "", "text": ""})
 	box.add_child(Kit.heading(mode.name, 38))
-	box.add_child(Kit.label(Level.MAPS.get(match_info.get("map", ""), {"name": ""}).name, 24, Kit.SOFT))
+	box.add_child(Kit.label("%s, soldats IA : %s" % [Level.MAPS.get(match_info.get("map", ""), {"name": ""}).name,
+		Kit.Skills.LEVELS[Kit.Skills.known(match_info.get("skill", ""))].name.to_lower()], 24, Kit.SOFT))
 	var line := Kit.row()
 	box.add_child(line)
 	for team in 2:

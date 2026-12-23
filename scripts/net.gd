@@ -20,8 +20,9 @@ signal games_changed
 ## Host: someone left.
 signal player_left(peer: int)
 
+const Skills := preload("res://scripts/skills.gd")
 ## Raise it whenever the messages or the maps change: different versions can't play together.
-const VERSION := 8
+const VERSION := 9
 const GAME_PORT := 24570
 const SEARCH_PORT := 24571
 const TEAM_SIZE := 5
@@ -44,6 +45,7 @@ var match_on := false
 var players := {}
 var lobby_map := "large"
 var lobby_mode := "ctf"
+var lobby_skill := Skills.DEFAULT
 var my_name := "Joueur"
 var last_address := ""
 ## Why the connection ended, for the menu shown after the reload.
@@ -149,6 +151,7 @@ func host(map: String, mode: String) -> String:
 	hosting = true
 	lobby_map = map
 	lobby_mode = mode
+	lobby_skill = Skills.known(Settings.last_skill)
 	players = {1: {"name": my_name, "team": 0}}
 	_beacon = PacketPeerUDP.new()
 	if _beacon.bind(SEARCH_PORT, "0.0.0.0") != OK:
@@ -285,16 +288,17 @@ func _team_count(team: int) -> int:
 func _share_lobby() -> void:
 	for peer: int in players:
 		if peer != 1:
-			_lobby.rpc_id(peer, players, lobby_map, lobby_mode, match_on)
+			_lobby.rpc_id(peer, players, lobby_map, lobby_mode, lobby_skill, match_on)
 	lobby_changed.emit()
 
 
 @rpc("authority", "call_remote", "reliable")
-func _lobby(new_players: Dictionary, map: String, mode: String, running: bool) -> void:
+func _lobby(new_players: Dictionary, map: String, mode: String, skill: String, running: bool) -> void:
 	var first := players.is_empty()
 	players = new_players
 	lobby_map = map
 	lobby_mode = mode
+	lobby_skill = Skills.known(skill)
 	match_on = running
 	_join_left = 0.0
 	if first:
@@ -302,11 +306,12 @@ func _lobby(new_players: Dictionary, map: String, mode: String, running: bool) -
 	lobby_changed.emit()
 
 
-func set_lobby(map: String, mode: String) -> void:
+func set_lobby(map: String, mode: String, skill := lobby_skill) -> void:
 	if not hosting:
 		return
 	lobby_map = map
 	lobby_mode = mode
+	lobby_skill = skill
 	_share_lobby()
 
 

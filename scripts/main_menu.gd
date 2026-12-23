@@ -27,6 +27,7 @@ var _built_map := ""  # the one main.gd has built
 var _done := false
 var _mode_buttons := {}
 var _map_buttons := {}
+var _skill_buttons := {}
 var _rules: Label
 
 
@@ -61,23 +62,27 @@ func _process(_delta: float) -> void:
 # --------------------------------------------------------------------- play --
 
 func _play_page() -> Control:
-	var box := Kit.column(14)
+	var box := Kit.column(10)
 	box.add_child(Kit.heading("Nouvelle partie"))
-	box.add_child(Kit.paragraph("Toi et 4 alliés contre 5 adversaires. La première équipe à 5 manches gagne.", 2))
-	box.add_child(Kit.gap())
+	box.add_child(Kit.paragraph("5 contre 5, première équipe à 5 manches gagnées.", 1))
+	box.add_child(Kit.gap(4))
 	box.add_child(Kit.heading("Mode", 26))
 	_mode_buttons = Kit.mode_choices(box, false, _pick_mode)
 	_rules = Kit.paragraph("", 3, Kit.INK)
 	box.add_child(_rules)
-	box.add_child(Kit.gap())
+	box.add_child(Kit.gap(4))
 	box.add_child(Kit.heading("Carte", 26))
 	_map_buttons = Kit.map_choices(box, false, _pick_map)
+	box.add_child(Kit.gap(4))
+	box.add_child(Kit.heading("Adversaires IA", 26))
+	_skill_buttons = Kit.skill_choices(box, func(skill: String) -> void: Settings.change(&"last_skill", skill))
 	box.add_child(Kit.spacer())
 	var start := Kit.button("Lancer la partie", _start, "Primary")
 	box.add_child(start)
 	box.set_meta("first_focus", start)
 	_mode_buttons[mode].button_pressed = true
 	_map_buttons[map].button_pressed = true
+	_skill_buttons[Kit.Skills.known(Settings.last_skill)].button_pressed = true
 	_rules.text = Kit.MODES[mode].text
 	return box
 

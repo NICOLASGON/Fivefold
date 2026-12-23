@@ -28,6 +28,7 @@ var fullscreen := true
 ## What the start screen offers first.
 var last_mode := "ctf"
 var last_map := ""
+var last_skill := "normal"
 
 var _save_left := 0.0
 
@@ -47,6 +48,7 @@ func _ready() -> void:
 		fullscreen = config.get_value("settings", "fullscreen", true) == true
 		last_mode = str(config.get_value("last", "mode", last_mode))
 		last_map = str(config.get_value("last", "map", last_map))
+		last_skill = str(config.get_value("last", "skill", last_skill))
 		if not fullscreen:
 			_apply_window()
 	_apply_volumes()
@@ -121,4 +123,5 @@ func _save() -> void:
 	config.set_value("settings", "fullscreen", fullscreen)
 	config.set_value("last", "mode", last_mode)
 	config.set_value("last", "map", last_map)
+	config.set_value("last", "skill", last_skill)
 	config.save(PATH)

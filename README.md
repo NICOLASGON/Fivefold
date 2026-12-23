@@ -260,6 +260,9 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - Impacts (`scripts/impacts.gd`) : une balle laisse un trou, avec de la poussière sur le béton, des étincelles sur le
   métal et les robots, des éclats sur les caisses, et un bruit propre à chaque matière. 160 trous au plus, effacés à
   chaque manche. Une balle qui passe à moins de 2,5 m de toi siffle.
+- Niveau des soldats IA (`scripts/skills.gd`) : facile, normal, difficile ou expert, au choix sur l'écran de départ ou
+  par l'hôte dans le salon. Il change leur précision, leur temps de réaction, leur cadence, leurs tirs à la tête et leurs
+  grenades. Il vaut pour ceux qui affrontent un joueur : seul contre l'IA, tes alliés restent au niveau normal.
 - Bruits de pas (`scripts/footsteps.gd`) : courir et retomber d'un saut s'entendent jusqu'à 26 m, et un soldat IA
   adverse à moins de 13 m se tourne vers le bruit. Marcher (Maj) ou s'agenouiller est silencieux.
 - Armes du joueur :
@@ -295,6 +298,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 ## Structure
 - `main.tscn` + `scripts/main.gd` — scène principale, input map, lumière, caisses, déroulement des manches, réapparitions, spectateur.
 - `scripts/player.gd` — contrôleur FPS et armes (`WEAPONS` : dégâts, cadence, chargeur, recul).
+- `scripts/skills.gd` — niveaux de difficulté des soldats IA.
 - `scripts/projectile.gd` — projectile (raycast par frame, pousse les RigidBody3D, trait lumineux).
 - `scripts/impacts.gd` — trous, poussière, étincelles, éclats et bruits là où les balles arrivent.
 - `scripts/level.gd` — carte sur deux niveaux (murs, étage, rampes, garde-corps, blocs, éclairage), navigation, points d'apparition.
