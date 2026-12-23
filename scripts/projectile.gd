@@ -18,18 +18,21 @@ var harmless := false
 var pellet := false
 ## Share of the damage that goes through a vest.
 var pierce := 0.5
+## The weapon it was shot with (see player.gd), for the kill feed.
+var weapon := ""
 
 
-## Someone fires a weapon (its line of player.gd's WEAPONS): one projectile, or
+## Someone fires the weapon `kind` (`stats`: its line of player.gd's WEAPONS): one projectile, or
 ## all the pellets of a shotgun, spread around `shot_velocity`.
-static func shoot(by: CollisionObject3D, stats: Dictionary, from: Vector3, shot_velocity: Vector3,
-		without_harm := false) -> void:
+static func shoot(by: CollisionObject3D, kind: String, stats: Dictionary, from: Vector3,
+		shot_velocity: Vector3, without_harm := false) -> void:
 	var pellets: int = stats.get("pellets", 1)
 	var cone: float = stats.get("cone", 0.0)
 	var aim := Basis.looking_at(shot_velocity, Vector3.UP if absf(shot_velocity.normalized().y) < 0.99 else Vector3.RIGHT)
 	for i in pellets:
 		var projectile: Node3D = new()
 		projectile.shooter = by
+		projectile.weapon = kind
 		projectile.damage = stats.damage
 		projectile.pierce = stats.pierce
 		projectile.gravity_scale = stats.gravity if by.human else 0.0
@@ -83,6 +86,8 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 			return
 		var attacker: Node3D = shooter if is_instance_valid(shooter) else null
+		if "hit_by" in body:
+			body.hit_by = weapon
 		if body.has_method("is_headshot"):
 			# Soldier: a headshot kills instantly.
 			var headshot: bool = not pellet and body.is_headshot(hit.position, velocity.normalized())

@@ -25,6 +25,9 @@ var spot := Vector3.ZERO
 var from := Vector3.ZERO
 var yaw := 0.0
 var age := 0.0
+## Host: slot of the one who threw it away: walking on it doesn't take it back
+## before they have stepped away (-1: nobody).
+var thrown_by := -1
 
 var _model: Node3D
 var _lying := Basis.IDENTITY

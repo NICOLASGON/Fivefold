@@ -64,6 +64,15 @@ var post := Vector3.ZERO
 ## for the defenders. Everyone answers a teammate's call (an opponent seen)
 ## when it is close enough.
 var job := "pack"
+## What a player of the team ordered (see obey): "follow", "hold", "go", or ""
+## for its own role; who said it, and the place to hold.
+var order := ""
+var leader: Node3D
+var order_spot := Vector3.ZERO
+## Under orders, chases nobody farther than this from the player or the place.
+const LEASH := 12.0
+## The bomb on the floor this close comes before the orders.
+const BOMB_CLOSE := 15.0
 ## What each team last learned about its opponents (any of its soldiers saw
 ## one): where, and when.
 static var intel_spot: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -74,6 +83,8 @@ var active := false
 ## Until when the opposing team has this soldier in sight (minimap).
 var spotted_until := 0.0
 var health := MAX_HEALTH
+## The last weapon that hurt this soldier (for the kill feed).
+var hit_by := ""
 var size := 1.0
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -120,6 +131,8 @@ var _footsteps := Footsteps.new()
 ## Footsteps of an opponent: where, and until when to look that way.
 var _heard := Vector3.ZERO
 var _heard_until := -100.0
+## Where this soldier stands to hold a place.
+var _station := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -246,7 +259,7 @@ func _physics_process(delta: float) -> void:
 			_combat_move(delta)
 		_face(_target.global_position)
 		_try_fire()
-	elif not mission and now - _last_seen_time < MEMORY:
+	elif not mission and now - _last_seen_time < MEMORY and not _on_leash():
 		wants_to_move = _walk_to(_last_seen, delta, 1.0)
 		if not wants_to_move:
 			_last_seen_time = -100.0  # reached it, nobody here
@@ -406,6 +419,8 @@ func _on_a_mission() -> bool:
 		return carries_bomb() or (team != bomb.attackers and bomb.state == BombScript.State.PLANTED)
 	if carries_flag():
 		return true
+	if _under_orders():
+		return false
 	return role == "attack" and enemy_flag != null and enemy_flag.state != FlagScript.State.CARRIED
 
 
@@ -437,6 +452,8 @@ func _flag_objective() -> Variant:
 ## middle, then sweep random spots on the opponents' side.
 func _update_goal(delta: float) -> void:
 	_goal_time -= delta
+	if _under_orders() and _ordered_goal():
+		return
 	if bomb != null and _bomb_goal():
 		return
 	var objective: Variant = _flag_objective()
@@ -445,13 +462,7 @@ func _update_goal(delta: float) -> void:
 		_goal_time = 0.0  # a fresh goal as soon as the flags leave us free
 		return
 	if escort and is_instance_valid(escort) and escort.is_alive():
-		if _goal_time <= 0.0:
-			_goal_time = 1.0
-			if global_position.distance_to(escort.global_position) > 5.0:
-				var offset := Vector3(randf_range(-2.5, 2.5), 0, randf_range(1.5, 3.0))
-				_goal = escort.global_position + escort.global_basis * offset
-			else:
-				_goal = global_position
+		_stay_by(escort)
 		return
 	if role == "defend" and own_flag != null:
 		if _goal_time <= 0.0:
@@ -469,6 +480,80 @@ func _update_goal(delta: float) -> void:
 		return p.z * enemy_side > -own_margin)
 	_goal = candidates.pick_random() if not candidates.is_empty() else Vector3.ZERO
 	_goal += Vector3(randf_range(-1.0, 1.0), 0, randf_range(-1.0, 1.0))
+
+
+func _stay_by(someone: Node3D) -> void:
+	if _goal_time > 0.0:
+		return
+	_goal_time = 1.0
+	if global_position.distance_to(someone.global_position) > 5.0:
+		var offset := Vector3(randf_range(-2.5, 2.5), 0, randf_range(1.5, 3.0))
+		_goal = someone.global_position + someone.global_basis * offset
+	else:
+		_goal = global_position
+
+
+# ----------------------------------------------------------------- orders ----
+
+## An order from a player of the team: "follow" (stay by `by`), "hold" (guard
+## the place `spot`), "go" (everyone on the objective of the mode), or "" (back
+## to its own role, which the game has just given again).
+func obey(what: String, by: Node3D, spot: Vector3) -> void:
+	order = what
+	leader = by
+	order_spot = spot
+	_goal_time = 0.0
+	_watch = Vector3.INF
+	_hide = Vector3.INF
+	_via = Vector3.INF
+	_plan_ready = false
+	match what:
+		"hold":
+			_station = level.random_floor_point(spot, 0.0, 4.0) + Vector3(randf_range(-1.0, 1.0), 0, randf_range(-1.0, 1.0))
+			if _station.distance_to(spot) > 6.0:
+				_station = spot
+		"go":
+			escort = null
+			role = "attack"
+			if bomb != null:
+				job = "pack" if team == bomb.attackers else "anchor"
+
+
+## Told where to be, by someone who is still there to be followed.
+func _under_orders() -> bool:
+	return order == "hold" or (order == "follow" and is_instance_valid(leader) and leader.is_alive())
+
+
+## The last opponent seen went too far from where the orders keep this soldier.
+func _on_leash() -> bool:
+	if not _under_orders():
+		return false
+	var place := order_spot if order == "hold" else leader.global_position
+	return place.distance_to(_last_seen) > LEASH
+
+
+## Where the orders send this soldier. Returns false when something comes
+## first: bringing their flag home, or picking up the bomb close by.
+func _ordered_goal() -> bool:
+	if carries_flag():
+		return false
+	if bomb != null and team == bomb.attackers and bomb.state == BombScript.State.DROPPED \
+			and _flat_distance(bomb.spot) < BOMB_CLOSE:
+		return false
+	_watch = Vector3.INF
+	if order == "hold":
+		var news: Variant = _news()
+		# Eyes on the last opponent seen, or outwards, each on its side.
+		_watch = news if news != null else _station + (_station - order_spot) * 5.0
+		return _head_to(_station)
+	if carries_bomb():
+		# Led into a site: plants there.
+		var site: int = bomb.site_at(leader.global_position)
+		if site >= 0:
+			bomb.target_site = site
+			return _head_to(bomb.sites[site])
+	_stay_by(leader)
+	return true
 
 
 ## Bomb mode. The carrier takes the bomb to the site chosen for the round;
@@ -910,7 +995,7 @@ func _try_fire() -> void:
 		return
 
 	var shot: Vector3 = (aim - from).normalized() * stats.speed
-	ProjectileScript.shoot(self, stats, from, shot)
+	ProjectileScript.shoot(self, weapon, stats, from, shot)
 	Sfx.play_at(stats.sound, from)
 	Net.send_shot(slot, PlayerScript.ORDER.find(weapon), from, shot)
 

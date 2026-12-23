@@ -34,6 +34,8 @@ var team := 1
 var display_name := ""
 var color := Color.WHITE
 var health := MAX_HEALTH
+## The last weapon that hurt them (for the kill feed).
+var hit_by := ""
 var size := 1.0
 var active := false
 var spotted_until := 0.0

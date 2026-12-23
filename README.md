@@ -33,7 +33,10 @@ Ces avertissements viennent de ce que le jeu n'est pas signé par un éditeur re
 | Tirer | Clic gauche (maintenu = rafale) | Gâchette droite |
 | Recharger | R (automatique quand le chargeur est vide) | X / Carré |
 | Acheter (près du départ) | B, puis les chiffres ou un clic ; Tab (RB) passe des armes à l'équipement | Croix haut, puis A |
-| Échanger son arme avec une arme au sol | E | B / Rond |
+| Prendre une arme au sol (à la place de la tienne si tu en as une) | E | B / Rond |
+| Jeter l'arme principale ou la bombe, si tu l'as en main | X | Croix bas |
+| Ordres aux soldats de ton équipe, puis 1 à 4 | V | Croix gauche, puis la croix |
+| Tableau des scores (maintenir) | Tab | Select |
 | Grenades (en main ; le tir la lance ; la même touche passe à la suivante) | 5 ou G (touche ( en AZERTY) | LB |
 | Bombe en main, quand tu la portes | 6 (touche § ou - en AZERTY) | |
 | Poser la bombe (maintenir, sans bouger) | Tir avec la bombe en main, ou E | B / Rond |
@@ -138,6 +141,9 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   avec les munitions qui restaient. Sans arme principale, il suffit de marcher dessus (les soldats IA le font aussi) ;
   sinon E (B à la manette) échange avec la tienne. Elles disparaissent à la manche suivante, et les plus anciennes
   au-delà de 20. Pistolets, magnums et grenades ne se ramassent pas.
+- X (croix bas) jette ton arme principale 2 m devant toi, avec ses munitions, pour un coéquipier : un soldat IA sans
+  arme principale la prend en passant dessus. Tu ne la reprends pas toi-même sans t'être écarté, sauf avec E.
+  Avec la bombe en main, X la jette de la même façon à un autre attaquant.
 - Gains : élimination 300 $, bombe posée ou désamorcée ou drapeau capturé 300 $, manche gagnée 3 250 $
   (3 500 $ si la bombe explose). Manche perdue : 1 400 $, plus 500 $ par défaite de suite, jusqu'à 3 400 $ ;
   800 $ de plus aux attaquants s'ils avaient posé la bombe. Tuer un coéquipier coûte 300 $. Maximum : 16 000 $.
@@ -203,6 +209,17 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   avec une barre de progression ; dans le fil, les prises, pertes, poses et désamorçages.
 
 ### Commun aux deux modes
+- Ordres (V, puis 1 à 4) aux soldats IA de ton équipe :
+  - « Suivez-moi » : ils restent près de toi. Si l'un d'eux a la bombe, mène-le sur un site et il la pose ;
+  - « Tenez cet endroit » : ils gardent le lieu que tu regardes (jusqu'à 80 m, un anneau ambre le montre), tournés vers l'extérieur ;
+  - « Prenez le drapeau », « Attaquez » ou « Défendez les sites », selon le mode et le camp : tous sur l'objectif ;
+  - « Reprenez vos rôles » : chacun revient à son rôle habituel.
+
+  Un ordre vaut jusqu'à la fin de la manche ou jusqu'à la pose de la bombe, même pour ceux qui réapparaissent. Sous les deux premiers,
+  ils ne poursuivent personne à plus de 12 m. Rapporter un drapeau et ramasser une bombe proche passent avant.
+  En réseau, le dernier ordre donné dans l'équipe l'emporte.
+- Tableau des scores (Tab maintenu, et à la fin du match) : éliminations et morts de chacun depuis le début du match,
+  qui est mort, et qui porte le drapeau ou la bombe.
 - Le premier à 5 manches gagne le match ; retour à l'écran de départ après 8 s.
   Matchs joués / gagnés sauvegardés dans `user://scores.cfg` (section `matches`).
 - Tir ami activé : on peut blesser et tuer ses coéquipiers (signalé « tir allié » dans le fil des éliminations,
@@ -237,7 +254,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   qui pulse quand il te reste 30 % de vie ou moins). Le réticule et la lunette restent plats.
   - haut centre : scores des deux camps autour du chrono, éliminations de la manche, état des deux drapeaux
     (encadré quand un drapeau est porté ou au sol, rouge clignotant quand le tien est volé) ;
-  - haut droite : fil des éliminations et des drapeaux (tes lignes ont un bord clair) ;
+  - haut droite : fil des éliminations (avec l'arme, et un réticule pour un tir à la tête) et des drapeaux (tes lignes ont un bord clair) ;
   - bas gauche : argent (ce que tu viens de gagner ou de perdre s'affiche à côté, et la touche pour acheter), vie (chiffre au pochoir, jauge de 20 segments, la vie perdue reste blanche un instant), éliminations ;
   - bas droite : armes et touches, chargeur (un trait par balle), réserve, progression du rechargement ;
   - bas centre : ce qu'il faut faire du drapeau que tu portes ;
@@ -291,6 +308,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   un peu enfoncés dans le sol, bras, jambes et tête posés par terre. Un seul corps par soldat : quand il
   meurt de nouveau, le corps de sa mort précédente s'enfonce dans le sol et disparaît ;
   l'arme leur échappe des mains et tombe à plat sur le sol, à côté du corps.
+- `scripts/weapon_icons.gd` — silhouettes des armes pour le fil des éliminations.
 - `scripts/crosshair.gd` — réticule.
 - `scripts/scope.gd` — vue à travers la lunette du sniper.
 - `scripts/surfaces.gd` + `shaders/surface.gdshader` — matériaux procéduraux (sans fichier de texture) :

@@ -135,6 +135,8 @@ var crouched := false
 ## Who landed the killing blow (for the death message), or null.
 var killed_by: Node3D
 var killed_by_headshot := false
+## The last weapon that hurt you (for the kill feed).
+var hit_by := ""
 ## During the freeze time at the start of a round: can look around, not move or shoot.
 var frozen := false
 ## Planting or defusing the bomb: same as frozen, for as long as it lasts.
@@ -600,6 +602,19 @@ func take_weapon(kind: String, in_magazine: int, in_reserve: int) -> void:
 	_emit_ammo()
 
 
+## You threw your main weapon away.
+func lose_main_weapon() -> void:
+	if main_weapon == "":
+		return
+	var in_hand := current == main_weapon
+	_ammo[main_weapon] = 0
+	_reserve[main_weapon] = 0
+	main_weapon = ""
+	if in_hand:
+		equip(sidearm)
+	slots_changed.emit(slots())
+
+
 ## What is left for your main weapon: magazine and reserve.
 func main_ammo() -> Vector2i:
 	return Vector2i(_ammo[main_weapon], _reserve[main_weapon]) if main_weapon != "" else Vector2i.ZERO
@@ -825,7 +840,7 @@ func _try_fire() -> void:
 	_heat += 1.0
 	_since_shot = 0.0
 
-	ProjectileScript.shoot(self, weapon, muzzle, direction * weapon.speed)
+	ProjectileScript.shoot(self, current, weapon, muzzle, direction * weapon.speed)
 	fired.emit(current, muzzle, direction * weapon.speed)
 
 	if ammo == 0:
@@ -928,6 +943,7 @@ func _knife_attack() -> void:
 	if enemy == null:
 		return
 	var enemy_team: int = enemy.team
+	enemy.hit_by = "knife"
 	var killed: bool = enemy.take_damage(weapon.damage, headshot, forward, self, weapon.pierce)
 	Sfx.play("knife_hit")
 	if enemy_team != team:

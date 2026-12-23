@@ -5,7 +5,7 @@ const Kit := preload("res://scripts/menu_kit.gd")
 
 
 func _init() -> void:
-	add_theme_constant_override("separation", 4)
+	add_theme_constant_override("separation", 3)
 	add_child(Kit.heading("Commandes"))
 	var move := ""
 	for key: Key in [KEY_W, KEY_A, KEY_S, KEY_D]:
@@ -21,11 +21,12 @@ func _init() -> void:
 	_line("Recharger", [Kit.key_name(KEY_R)], ["X"])
 	_line("Poser, désamorcer", [Kit.key_name(KEY_E)], ["B"])
 	_line("Acheter", [Kit.key_name(KEY_B)], ["Croix haut"])
-	_line("Échanger au sol", [Kit.key_name(KEY_E)], ["B"])
+	_line("Prendre au sol", [Kit.key_name(KEY_E)], ["B"])
+	_line("Jeter son arme", [Kit.key_name(KEY_X)], ["Croix bas"])
+	_line("Ordres aux soldats", [Kit.key_name(KEY_V)], ["Croix gauche"])
+	_line("Scores", ["Tab"], ["Select"])
 	_line("Changer d'arme", ["Molette"], ["Y"])
-	_line("Couteau", ["1"], ["RB"])
-	_line("Pistolet", ["2"], [])
-	_line("Arme principale", ["3", "4"], [])
+	_line("Couteau, armes", ["1", "2", "3"], ["RB (couteau)"])
 	_line("Grenades", ["5", Kit.key_name(KEY_G)], ["LB"])
 	_line("Bombe en main", ["6"], [])
 	_line("Pause", ["Échap"], ["Start"])

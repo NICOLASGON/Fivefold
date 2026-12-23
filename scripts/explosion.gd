@@ -73,8 +73,9 @@ static func glint(parent: Node, at: Vector3) -> void:
 ## killed within `kill_radius`. The `attacker` gets the credit. Those of
 ## `spare_team` (if not -1) are spared, the attacker excepted. With
 ## `walls_shield`, a wall between the blast and someone protects them.
+## `weapon`: what went off, for the kill feed.
 static func blast(tree: SceneTree, at: Vector3, kill_radius: float, radius: float, attacker: Node3D = null,
-		spare_team := -1, walls_shield := false) -> void:
+		spare_team := -1, walls_shield := false, weapon := "grenade") -> void:
 	var bodies: Array[RID] = []
 	var victims: Array[Node3D] = []
 	for body: Node3D in tree.get_nodes_in_group("combatants"):
@@ -99,6 +100,7 @@ static func blast(tree: SceneTree, at: Vector3, kill_radius: float, radius: floa
 		if damage <= 0:
 			continue
 		var killed := false
+		body.hit_by = weapon
 		if "camera" in body:
 			body.take_damage(damage, attacker)
 			killed = not body.is_alive()

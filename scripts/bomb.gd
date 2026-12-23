@@ -71,6 +71,8 @@ var _light: OmniLight3D
 var _marker: Sprite3D
 var _site_nodes: Array[Node3D] = []
 var _carrier_slot := -1
+## Who has just thrown it: not picked up again before they step away.
+var _thrown_by: Node3D
 var _work_frame := -10
 var _beep_left := 0.0
 var _blink := 0.0
@@ -209,10 +211,13 @@ func _within(body: Node3D, point: Vector3, radius: float) -> bool:
 
 ## The nearest living attacker standing on the dropped bomb picks it up.
 func _check_pickup() -> void:
+	if not is_instance_valid(_thrown_by) or not _within(_thrown_by, spot, PICKUP_RADIUS + 0.3):
+		_thrown_by = null
 	var nearest: Node3D = null
 	var nearest_distance := INF
 	for body: Node3D in get_tree().get_nodes_in_group("combatants"):
-		if body.team != attackers or not _alive(body) or not _within(body, spot, PICKUP_RADIUS):
+		if body.team != attackers or not _alive(body) or body == _thrown_by \
+				or not _within(body, spot, PICKUP_RADIUS):
 			continue
 		var distance := body.global_position.distance_to(spot)
 		if distance < nearest_distance:
@@ -297,8 +302,19 @@ func drop() -> void:
 	dropped.emit(self, _carrier_slot)
 
 
+## The carrier throws it to `at`, for someone else to take.
+func throw_to(at: Vector3) -> void:
+	if state != State.CARRIED:
+		return
+	var by := carrier
+	put_down(at)
+	_thrown_by = by
+	dropped.emit(self, _carrier_slot)
+
+
 func put_down(at: Vector3) -> void:
 	spot = at
+	_thrown_by = null
 	carrier = null
 	state = State.DROPPED
 	worker = null
@@ -372,7 +388,7 @@ func _tick(delta: float) -> void:
 func _explode() -> void:
 	burst()
 	exploded.emit(self)
-	Explosion.blast(get_tree(), spot, KILL_RADIUS, BLAST_RADIUS)
+	Explosion.blast(get_tree(), spot, KILL_RADIUS, BLAST_RADIUS, null, -1, false, "bomb")
 
 
 ## What the explosion looks and sounds like.

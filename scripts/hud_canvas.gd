@@ -7,6 +7,7 @@ extends Control
 
 const PlayerScript := preload("res://scripts/player.gd")
 const Economy := preload("res://scripts/economy.gd")
+const WeaponIcons := preload("res://scripts/weapon_icons.gd")
 
 ## Palette: cool visor ink on dark glass, the weapons' cyan for your own
 ## systems, the arena's hazard amber for what needs attention.
@@ -24,6 +25,8 @@ const FEED_TIME := 6.0
 const FEED_LINES := 5
 const MONEY_CHANGE_TIME := 3.0
 const TONE_WARNING := 2
+const TEAM_NAMES := ["Bleus", "Rouges"]
+const ICON_HEIGHT := 17.0
 enum Flag { HOME, CARRIED, DROPPED }
 
 static var _fonts := {}
@@ -67,6 +70,9 @@ var bomb := {}
 var my_team := 0
 ## Whom you are watching while dead ("" when alive).
 var spectating := ""
+## The scoreboard and the orders menu (see hud.gd), empty while hidden.
+var board: Array = []
+var orders: Array = []
 ## 1 just after a hit, back to 0 in a moment: the panels jump sideways.
 var glitch := 0.0
 ## Screen pixels per layout unit, to put text exactly on the pixels.
@@ -142,11 +148,12 @@ func set_ammo(current: int, in_reserve: int, is_reloading: bool) -> void:
 	reloading = is_reloading
 
 
-## Kill line: killer, how, victim. `mine` marks the lines you are part of.
-func add_kill(killer: String, killer_team: int, victim: String, victim_team: int, headshot: bool,
+## Kill line: killer, weapon (and a reticle for a headshot), victim. `mine`
+## marks the lines you are part of.
+func add_kill(killer: String, killer_team: int, victim: String, victim_team: int, weapon_used: String, headshot: bool,
 		teamkill: bool, mine: bool) -> void:
-	_push({"left": killer, "left_color": TEAM[killer_team], "icon": "head" if headshot else "kill",
-		"icon_color": AMBER if headshot else INK, "right": victim, "right_color": TEAM[victim_team],
+	_push({"left": killer, "left_color": TEAM[killer_team], "icon": weapon_used if weapon_used != "" else "kill",
+		"head": headshot, "icon_color": INK, "right": victim, "right_color": TEAM[victim_team],
 		"tag": "tir allié" if teamkill else "", "mine": mine})
 
 
@@ -180,13 +187,14 @@ func clear_message() -> void:
 
 func _draw() -> void:
 	var parts: Array[Callable] = [_draw_score, _draw_flags if bomb.is_empty() else _draw_bomb, _draw_feed,
-		_draw_vitals, _draw_money, _draw_strip]
+		_draw_vitals, _draw_money, _draw_strip, _draw_orders]
 	if spectating == "":
 		parts.append_array([_draw_ammo, _draw_slots])
 	for i in parts.size():
 		draw_set_transform(_jolt(i))
 		parts[i].call()
 	draw_set_transform(Vector2.ZERO)
+	_draw_board()
 	_draw_message()
 
 
@@ -277,7 +285,10 @@ func _draw_feed() -> void:
 		var left: String = entry.left
 		var right: String = entry.right
 		var tag: String = entry.tag
-		var width := 24.0 + 28.0 + _width(_data, right, 19)
+		var icon: String = entry.icon
+		var icon_width := WeaponIcons.width(icon, ICON_HEIGHT) if WeaponIcons.has(icon) else 20.0
+		var head: bool = entry.get("head", false)
+		var width := 24.0 + icon_width + (24.0 if head else 0.0) + 8.0 + _width(_data, right, 19)
 		if left != "":
 			width += _width(_data, left, 19) + 8.0
 		if tag != "":
@@ -291,18 +302,25 @@ func _draw_feed() -> void:
 			cursor += _text(_data, Vector2(cursor, baseline), left, 19, Color(entry.left_color, alpha)) + 8.0
 		var icon_color := Color(entry.icon_color, alpha)
 		var mid := Vector2(cursor + 10.0, y + 15.0)
-		match entry.icon:
+		if WeaponIcons.has(icon):
+			WeaponIcons.draw(self, icon, Vector2(cursor, y + 6.5), ICON_HEIGHT, icon_color)
+		match icon:
 			"kill":  # a shot: streak and arrow head
 				draw_line(mid + Vector2(-9, 0), mid + Vector2(3, 0), Color(icon_color, alpha * 0.8), 2.0, true)
 				draw_colored_polygon(PackedVector2Array([mid + Vector2(9, 0), mid + Vector2(2, -5), mid + Vector2(2, 5)]), icon_color)
-			"head":  # a reticle on the head
-				draw_arc(mid, 6.5, 0.0, TAU, 24, icon_color, 2.0, true)
-				draw_circle(mid, 2.2, icon_color)
 			"flag":
 				_flag_icon(Vector2(cursor + 5.0, y + 24.0), 17.0, icon_color)
 			"bomb":
 				_bomb_icon(mid, 18.0, icon_color)
-		cursor += 28.0
+			"order":
+				_order_icon(mid, icon_color)
+		cursor += icon_width
+		if head:  # a reticle on the head
+			var aim := Vector2(cursor + 14.0, y + 15.0)
+			draw_arc(aim, 6.5, 0.0, TAU, 24, Color(AMBER, alpha), 2.0, true)
+			draw_circle(aim, 2.2, Color(AMBER, alpha))
+			cursor += 24.0
+		cursor += 8.0
 		cursor += _text(_data, Vector2(cursor, baseline), right, 19, Color(entry.right_color, alpha))
 		if tag != "":
 			_text(_small, Vector2(cursor + 10.0, baseline), tag, 17, Color(AMBER, alpha))
@@ -484,11 +502,67 @@ func _draw_message() -> void:
 	if _message.sub != "":
 		_text(_data, Vector2(0, 54), _message.sub, 27, Color(INK, alpha), 1, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if _message.count > 0:
+	if _message.count > 0 and board.is_empty():
 		var beat := 1.0 + 0.3 * pow(1.0 - clampf(_message.count_age / 0.25, 0.0, 1.0), 2.0)
 		draw_set_transform(center + Vector2(0, 150), 0.0, Vector2.ONE * beat)
 		_text(_stencil, Vector2.ZERO, str(_message.count), 120, Color(INK, alpha), 1, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The scoreboard, under the announcements: a table per team, with the rounds
+## won, then everyone's eliminations and deaths, the dead dimmed.
+func _draw_board() -> void:
+	if board.is_empty():
+		return
+	const WIDTH := 460.0
+	const ROW := 36.0
+	var top := size.y * 0.25 + 90.0
+	for team in 2:
+		var tint := TEAM[team]
+		var lines: Array = board[team]
+		var left := size.x / 2.0 - WIDTH - 8.0 if team == 0 else size.x / 2.0 + 8.0
+		var head := Rect2(left, top, WIDTH, 52)
+		_plate(head, 0 if team == 0 else 1, 14.0, Color(tint.darkened(0.5), 0.95), Color(tint, 0.9))
+		_text(_stencil, Vector2(left + 22.0, head.end.y - 14.0), TEAM_NAMES[team], 32, INK)
+		var kills_at := left + WIDTH - 104.0
+		var deaths_at := left + WIDTH - 42.0
+		_text(_small, Vector2(kills_at, head.end.y - 16.0), "Élim.", 18, INK, 1)
+		_text(_small, Vector2(deaths_at, head.end.y - 16.0), "Morts", 18, INK, 1)
+		_plate(Rect2(left, head.end.y, WIDTH, ROW * lines.size() + 12.0), -1, 0.0, Color(GLASS, 0.88))
+		for i in lines.size():
+			var line: Dictionary = lines[i]
+			var row := Rect2(left, head.end.y + 6.0 + ROW * i, WIDTH, ROW)
+			var baseline := row.end.y - 11.0
+			var ink := INK if line.alive else Color(INK, 0.45)
+			if line.mine:
+				draw_rect(row, Color(INK, 0.1))
+				draw_rect(Rect2(row.position, Vector2(4, ROW)), INK)
+			var end := left + 22.0 + _text(_data, Vector2(left + 22.0, baseline), line.name, 22, ink)
+			if line.note != "":
+				_text(_small, Vector2(end + 12.0, baseline), line.note, 18, AMBER if line.alive else Color(INK, 0.45))
+			_text(_data, Vector2(kills_at, baseline), str(line.kills), 22, ink, 1)
+			_text(_data, Vector2(deaths_at, baseline), str(line.deaths), 22, ink, 1)
+
+
+## Under the minimap: the orders you can give, and their keys. The one your
+## soldiers follow is in amber.
+func _draw_orders() -> void:
+	if orders.is_empty():
+		return
+	const ROW := 34.0
+	var key_width := 0.0
+	var text_width := _width(_small, "Ordres à tes soldats", 18)
+	for line: Array in orders:
+		key_width = maxf(key_width, _width(_data, line[0], 20))
+		text_width = maxf(text_width, _width(_data, line[1], 20))
+	var rect := Rect2(MARGIN, 300.0, key_width + text_width + 50.0, 40.0 + ROW * orders.size())
+	_plate(rect)
+	draw_rect(Rect2(rect.position, Vector2(4, rect.size.y)), AMBER)
+	_text(_small, rect.position + Vector2(18, 25), "Ordres à tes soldats", 18, Color(INK, 0.6))
+	for i in orders.size():
+		var baseline := rect.position.y + 57.0 + ROW * i
+		_text(_data, Vector2(rect.position.x + 18.0, baseline), orders[i][0], 20, AMBER)
+		_text(_data, Vector2(rect.position.x + 32.0 + key_width, baseline), orders[i][1], 20, AMBER if orders[i][2] else INK)
 
 
 # ------------------------------------------------------------------ helpers --
@@ -557,6 +631,12 @@ func _flag_icon(foot: Vector2, height: float, color: Color) -> void:
 	draw_line(foot, top, Color(INK, color.a), 1.5, true)
 	draw_colored_polygon(PackedVector2Array([top, top + Vector2(height * 0.75, height * 0.28),
 		top + Vector2(0, height * 0.56)]), color)
+
+
+## A speech bubble, centred on `center`: an order.
+func _order_icon(center: Vector2, color: Color) -> void:
+	draw_rect(Rect2(center + Vector2(-9, -7), Vector2(18, 11)), color)
+	draw_colored_polygon(PackedVector2Array([center + Vector2(-5, 3), center + Vector2(1, 3), center + Vector2(-5, 9)]), color)
 
 
 ## A block of charges with a dark display and a short antenna, centred on `center`.

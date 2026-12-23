@@ -263,10 +263,21 @@ func is_strip_free() -> bool:
 	return _canvas.carrying == "" and _canvas.spectating == ""
 
 
-## Adds "killer → victim" to the feed (top right), for 6 seconds.
-func add_kill(killer: String, killer_team: int, victim: String, victim_team: int, headshot: bool,
+## Adds "killer, weapon, victim" to the feed (top right), for 6 seconds.
+func add_kill(killer: String, killer_team: int, victim: String, victim_team: int, weapon: String, headshot: bool,
 		teamkill := false, mine := false) -> void:
-	_canvas.add_kill(killer, killer_team, victim, victim_team, headshot, teamkill, mine)
+	_canvas.add_kill(killer, killer_team, victim, victim_team, weapon, headshot, teamkill, mine)
+
+
+## The scoreboard: for each team, its lines {name, kills, deaths, alive, mine,
+## note}, best first. Empty: hidden.
+func set_board(teams: Array) -> void:
+	_canvas.board = teams
+
+
+## The orders you can give: [[key, text, current]...]. Empty: hidden.
+func set_orders(lines: Array) -> void:
+	_canvas.orders = lines
 
 
 ## Adds a flag or bomb event to the feed, in the colour of the team that did it.

@@ -21,7 +21,7 @@ signal games_changed
 signal player_left(peer: int)
 
 ## Raise it whenever the messages change: different versions can't play together.
-const VERSION := 5
+const VERSION := 6
 const GAME_PORT := 24570
 const SEARCH_PORT := 24571
 const TEAM_SIZE := 5
@@ -507,6 +507,38 @@ func _ask_pick_up(id: int) -> void:
 	var peer := multiplayer.get_remote_sender_id()
 	if _from_player(peer):
 		_game.net_client_pick_up(peer, id)
+
+
+## You throw what you have in hand: "main" (your main weapon) or "bomb".
+func drop(what: String) -> void:
+	if is_authority():
+		if is_instance_valid(_game):
+			_game.net_client_drop(my_id(), what)
+	else:
+		_ask_drop.rpc_id(1, what)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_drop(what: String) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if _from_player(peer):
+		_game.net_client_drop(peer, what)
+
+
+## You give an order to the AI soldiers of your team (see soldier.gd).
+func give_order(what: String, spot: Vector3) -> void:
+	if is_authority():
+		if is_instance_valid(_game):
+			_game.net_client_order(my_id(), what, spot)
+	else:
+		_ask_order.rpc_id(1, what, spot)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_order(what: String, spot: Vector3) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if _from_player(peer) and spot.is_finite():
+		_game.net_client_order(peer, what, spot)
 
 
 ## Client: one of my shots hit someone.
