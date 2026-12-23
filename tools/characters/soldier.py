@@ -4,7 +4,7 @@ Pivots and lengths are those the game animates (see build_enemy() in
 scripts/models.gd): changing them here means changing them there. Limbs are
 modelled once, on the right side, and mirrored.
 """
-from kit import (ball, beam, body, bolt, both, box, box_solid, flip, hose, lathe, lathe_solid, piston, pivot, plate,
+from kit import (ball, beam, body, bolt, both, box, box_solid, flip, hose, lathe, lathe_solid, move, piston, pivot, plate,
     prism, rod, section, slab)
 
 # Where each pivot sits in the standing robot.
@@ -14,10 +14,11 @@ PIVOTS = {
     "Head": (0, 1.56, 0),
     "Leg": (0.14, 0.86, 0),
     "Knee": (0.14, 0.44, 0),
+    "Foot": (0.14, 0.074, 0),
     "Arm": (0.30, 1.42, 0),
     "Elbow": (0.30, 1.12, 0),
 }
-MIRRORED = ("Leg", "Knee", "Arm", "Elbow")
+MIRRORED = ("Leg", "Knee", "Foot", "Arm", "Elbow")
 
 
 def build():
@@ -333,9 +334,9 @@ def shin():
     piston((0, -0.170, 0.076), (0, -0.372, 0.046), 0.0095, 0.6)
 
 
-# Lofted from heel to toe: `y` is then the distance forwards.
 def foot():
-    pivot("Knee")
+    """Drawn from the knee, like the shin, then moved to its own pivot."""
+    pivot("Foot")
     ball((0, -0.366, 0), 0.034, "rubber")
     lathe((-0.044, -0.366, 0), (1, 0, 0), [(0.018, 0), (0.021, 0.006), (0.021, 0.082), (0.018, 0.088)], "steel", 20)
     sole = [(-0.030, 0.082), (0.030, 0.082), (0.042, 0.064), (0.040, -0.010), (0.050, -0.090), (0.046, -0.150), (0.026, -0.186),
@@ -353,6 +354,7 @@ def foot():
     toe = [(-0.040, 0), (0.044, 0), (0.0455, -0.052), (0.024, -0.086), (-0.016, -0.086), (-0.037, -0.052)]
     obj_cut = prism([(-0.30, -0.360), (-0.30, -0.4135), (-0.190, -0.4115), (-0.150, -0.3910), (-0.094, -0.3800), (-0.094, -0.360)], "x", -0.2, 0.2)
     slab([(x, z - 0.102) for x, z in toe], "y", -0.418, -0.376, "ceramic", 0.005, cuts=[obj_cut], segments=3)
+    move("Foot", (0, PIVOTS["Knee"][1] - PIVOTS["Foot"][1], 0))
 
 
 # --------------------------------------------------------------------- arms --

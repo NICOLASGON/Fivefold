@@ -283,6 +283,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - `scripts/minimap.gd` — minicarte (haut gauche) : murs, étage, rampes, alliés, ennemis repérés, drapeaux et bases
   ou sites de bombe et bombe, joueur.
 - `scripts/models.gd` — modèles 3D générés : pistolet + main, animations des soldats.
+- `scripts/gait.gd` — démarche des soldats : pas chassés, course, recul, marche accroupie, saut (chaque pied vise un point au sol).
 - `scripts/soldier_body.gd` — corps des soldats : maillages et textures Blender (`assets/characters`) posés sur les pivots animés.
 - `tools/characters/` — source Blender du soldat (`soldier.blend`) et script qui le modélise, cuit ses textures et l'exporte :
   `blender --background --factory-startup --python tools/characters/build_soldier.py` (réécrit aussi `soldier.blend`).

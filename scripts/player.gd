@@ -9,6 +9,7 @@ const CorpseScript := preload("res://scripts/corpse.gd")
 const Footsteps := preload("res://scripts/footsteps.gd")
 const GrenadeScript := preload("res://scripts/grenade.gd")
 const Models := preload("res://scripts/models.gd")
+const Gait := preload("res://scripts/gait.gd")
 const Economy := preload("res://scripts/economy.gd")
 
 signal health_changed(current: int, maximum: int)
@@ -113,8 +114,6 @@ const JUMP_UNSTEADY := 1.5
 ## Shots after which the recoil stops climbing, and starts drifting sideways.
 const CLIMB_SHOTS := 8.0
 const DRIFT_AFTER := 5.0
-## Walking speed of the soldiers, to pace the body's stride the same way.
-const STRIDE_SPEED := 4.2
 
 @export var speed := 6.0
 @export var jump_velocity := 5.0
@@ -390,16 +389,13 @@ func _animate_body(delta: float) -> void:
 		return
 	_anim_time += delta
 	_show_body_to(camera.current)
-	var move_ratio := clampf(Vector2(velocity.x, velocity.z).length() / STRIDE_SPEED, 0.0, 1.0)
-	Models.animate_enemy(_model, _anim_time, move_ratio)
+	Gait.advance(_model, delta, global_basis.inverse() * get_real_velocity(), _crouch, not is_on_floor())
 	var rig: Dictionary = _model.get_meta("rig")
 	var bomb := _bomb_being_planted()
 	if bomb:
 		_held.visible = false
 		Models.kneel_and_type(rig, bomb.keypad_point(), global_basis.x, _anim_time)
 		return
-	if _crouch > 0.0:
-		Models.kneel(rig, _crouch, move_ratio, _anim_time)
 	# The upper body follows where you look, up or down.
 	# (The walk cycle resets the torso every frame but not the head's tilt:
 	# the head is set outright, never added to, or it would keep turning.)

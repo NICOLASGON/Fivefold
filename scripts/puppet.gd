@@ -9,6 +9,7 @@ extends AnimatableBody3D
 signal died(victim: Node3D, attacker: Node3D, headshot: bool)
 
 const Models := preload("res://scripts/models.gd")
+const Gait := preload("res://scripts/gait.gd")
 const CorpseScript := preload("res://scripts/corpse.gd")
 const Economy := preload("res://scripts/economy.gd")
 const Footsteps := preload("res://scripts/footsteps.gd")
@@ -181,15 +182,14 @@ func _animate(delta: float) -> void:
 	_throw_left = maxf(_throw_left - delta, 0.0)
 	_anim_time += delta
 	_crouch = move_toward(_crouch, 1.0 if crouched else 0.0, delta * 6.0)
-	var move_ratio := clampf(Vector2(_velocity.x, _velocity.z).length() / SoldierScript.SPEED, 0.0, 1.0)
-	Models.animate_enemy(_model, _anim_time, move_ratio)
+	# In the air: going up or down faster than any ramp makes you.
+	var airborne := absf(_velocity.y) > 1.2 + 0.8 * Vector2(_velocity.x, _velocity.z).length()
+	Gait.advance(_model, delta, global_basis.inverse() * _velocity, _crouch, airborne)
 	var rig: Dictionary = _model.get_meta("rig")
 	if is_instance_valid(bomb) and bomb.worker == self and bomb.carrier == self:
 		_held.visible = false
 		Models.kneel_and_type(rig, bomb.keypad_point(), global_basis.x, _anim_time)
 		return
-	if _crouch > 0.0:
-		Models.kneel(rig, _crouch, move_ratio, _anim_time)
 	rig["Torso"].rotation.x += clampf(pitch * 0.35, -0.35, 0.3)
 	var head: Node3D = rig["Head"]
 	head.rotation.x = head.get_meta("rest_x", 0.0) + clampf(pitch * 0.5, -0.6, 0.5)

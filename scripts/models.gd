@@ -7,7 +7,7 @@ extends RefCounted
 ##   const Models := preload("res://scripts/models.gd")
 ##   var gun := Models.build_weapon()
 ##   var model := Models.build_enemy("grunt", 1.0, Color.RED)
-##   Models.animate_enemy(model, time, move_ratio)
+##   Gait.advance(model, delta, velocity)  # see gait.gd
 ##
 ## Conventions: -Z is forward, +Y is up, enemy feet are at y = 0.
 ##
@@ -798,6 +798,8 @@ static func build_enemy(kind: String, size: float, color: Color) -> Node3D:
 	for limb: String in ["LeftLeg", "RightLeg"]:
 		var leg: Node3D = pivots[limb]
 		pivots[limb + "Knee"] = leg.get_node("Knee")
+		if leg.has_node("Knee/Foot"):
+			pivots[limb + "Foot"] = leg.get_node("Knee/Foot")
 	for limb: String in ["LeftArm", "RightArm"]:
 		var arm: Node3D = pivots[limb]
 		pivots[limb + "Elbow"] = arm.get_node("Elbow")
@@ -850,7 +852,7 @@ static func _own(node: Node, owner: Node) -> void:
 		_own(child, owner)
 
 
-## Procedural walk cycle. `time` is in seconds (accumulate delta), `move_ratio`
+## Procedural walk cycle of the other kinds (the soldiers' is in gait.gd). `time` is in seconds (accumulate delta), `move_ratio`
 ## is 0 when standing still and 1 at full speed. Call every physics frame.
 static func animate_enemy(model: Node3D, time: float, move_ratio: float) -> void:
 	if not model.has_meta("rig"):
@@ -934,6 +936,7 @@ static func _build_grunt(rig: Node3D, body: StandardMaterial3D, glow: StandardMa
 		var x := -1.0 if side == "Left" else 1.0
 		pivots[side + "Leg"] = _pivot(rig, side + "Leg", Vector3(0.14 * x, 0.86, 0))
 		pivots[side + "Knee"] = _pivot(pivots[side + "Leg"], "Knee", Vector3(0, -0.42, 0))
+		pivots[side + "Foot"] = _pivot(pivots[side + "Knee"], "Foot", Vector3(0, -0.366, 0))
 		pivots[side + "Arm"] = _pivot(torso, side + "Arm", Vector3(0.3 * x, 0.44, 0))
 		pivots[side + "Elbow"] = _pivot(pivots[side + "Arm"], "Elbow", Vector3(0, -UPPER_ARM, 0), 0.3)
 	SoldierBody.dress(pivots, body, glow)
@@ -1367,33 +1370,14 @@ static func hold_weapon(rig: Dictionary, gun: Node3D, kind: String, throw := -1.
 		reach(rig["LeftArm"], rig["LeftArmElbow"], hand, -1.0)
 
 
-## Kneeling, blended over the walk cycle by `amount` (0 to 1): down on the
-## left knee when still, a low crouched walk when moving.
-static func kneel(rig: Dictionary, amount: float, move_ratio: float, time: float) -> void:
-	var k := smoothstep(0.0, 1.0, amount)
-	var m := clampf(move_ratio, 0.0, 1.0)
-	var swing := sin(time * 7.0) * m
-	var lift := cos(time * 7.0) * m
-	# Still: left knee on the ground, right foot planted ahead.
-	var still := [-0.15, -1.45, 1.45, -1.5, -0.36]
-	# Moving: both thighs forward, stepping in turn.
-	var walk := [0.85 + swing * 0.35, -1.45 - maxf(lift, 0.0) * 0.3, 0.85 - swing * 0.35, -1.45 - maxf(-lift, 0.0) * 0.3, -0.3]
-	var pose := []
-	for i in 5:
-		pose.append(lerpf(still[i], walk[i], m))
-	rig["LeftLeg"].rotation.x = lerpf(rig["LeftLeg"].rotation.x, pose[0], k)
-	rig["LeftLegKnee"].rotation.x = lerpf(rig["LeftLegKnee"].rotation.x, pose[1], k)
-	rig["RightLeg"].rotation.x = lerpf(rig["RightLeg"].rotation.x, pose[2], k)
-	rig["RightLegKnee"].rotation.x = lerpf(rig["RightLegKnee"].rotation.x, pose[3], k)
-	rig["Rig"].position.y = lerpf(rig["Rig"].position.y, pose[4], k)
-	rig["Torso"].rotation.x = lerpf(rig["Torso"].rotation.x, -0.15 * m, k)
-
-
 ## Planting: down on the left knee, the bomb on the right thigh, the right
 ## index typing on its keypad (`keypad`, world space) and the left hand
 ## holding it. `side` is the body's right, `time` drives the typing.
 static func kneel_and_type(rig: Dictionary, keypad: Vector3, side: Vector3, time: float) -> void:
 	rig["Rig"].position.y = -0.36
+	rig["Rig"].rotation = Vector3.ZERO
+	rig["LeftLegFoot"].rotation = Vector3.ZERO
+	rig["RightLegFoot"].rotation = Vector3(0.05, 0, 0)
 	rig["LeftLeg"].rotation = Vector3(-0.15, 0, 0)
 	rig["LeftLegKnee"].rotation = Vector3(-1.45, 0, 0)
 	rig["RightLeg"].rotation = Vector3(1.45, 0, 0)

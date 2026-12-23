@@ -8,6 +8,7 @@ extends CharacterBody3D
 signal died(victim: Node3D, attacker: Node3D, headshot: bool)
 
 const Models := preload("res://scripts/models.gd")
+const Gait := preload("res://scripts/gait.gd")
 const CorpseScript := preload("res://scripts/corpse.gd")
 const Economy := preload("res://scripts/economy.gd")
 const Smoke := preload("res://scripts/smoke.gd")
@@ -749,9 +750,7 @@ func _animate(delta: float) -> void:
 	if _model == null:
 		return
 	_anim_time += delta
-	var real := get_real_velocity()
-	var move_ratio := clampf(Vector2(real.x, real.z).length() / SPEED, 0.0, 1.0)
-	Models.animate_enemy(_model, _anim_time, move_ratio)
+	Gait.advance(_model, delta, global_basis.inverse() * get_real_velocity(), 0.0, not is_on_floor())
 	var rig: Dictionary = _model.get_meta("rig")
 	if _planting():
 		_kneel_and_type(rig)

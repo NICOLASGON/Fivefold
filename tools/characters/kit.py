@@ -22,6 +22,13 @@ def pivot(name):
     _pivot = name
 
 
+def move(name, by):
+    """Shifts all the parts of a pivot."""
+    for owner, _material, obj in PARTS:
+        if owner == name:
+            obj.data.transform(Matrix.Translation(to_blender(by)))
+
+
 def to_blender(p):
     return Vector((p[0], -p[2], p[1]))
 
