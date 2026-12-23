@@ -21,16 +21,16 @@ build() { # preset, file
 	"$GODOT" --headless --path . --export-release "$1" "$2"
 	[ -s "$2" ] || { echo "Échec de l'export $1" >&2; exit 1; }
 }
-build Windows export/windows/FpsGame.exe
-build macOS export/macos/FpsGame.zip
-build Linux export/linux/FpsGame.x86_64
+build Windows export/windows/Fivefold.exe
+build macOS export/macos/Fivefold.zip
+build Linux export/linux/Fivefold.x86_64
 
-windows="export/FpsGame-$version-windows.zip"
-macos="export/FpsGame-$version-macos.zip"
-linux="export/FpsGame-$version-linux.tar.gz"
+windows="export/Fivefold-$version-windows.zip"
+macos="export/Fivefold-$version-macos.zip"
+linux="export/Fivefold-$version-linux.tar.gz"
 rm -f "$windows" "$macos" "$linux"
-zip -jq "$windows" export/windows/FpsGame.exe
-cp export/macos/FpsGame.zip "$macos"
-chmod +x export/linux/FpsGame.x86_64
-tar -czf "$linux" -C export/linux FpsGame.x86_64  # keeps the file executable
+zip -jq "$windows" export/windows/Fivefold.exe
+cp export/macos/Fivefold.zip "$macos"
+chmod +x export/linux/Fivefold.x86_64
+tar -czf "$linux" -C export/linux Fivefold.x86_64  # keeps the file executable
 ls -lh "$windows" "$macos" "$linux"

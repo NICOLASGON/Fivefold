@@ -64,6 +64,9 @@ void fragment() {
 
 	// No further than what stands in the way.
 	float depth = textureLod(depth_texture, SCREEN_UV, 0.0).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	depth = depth * 2.0 - 1.0;  // OpenGL, on old graphics cards
+#endif
 	vec4 solid = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	far = min(far, length(solid.xyz / solid.w));
 	if (far <= near) {

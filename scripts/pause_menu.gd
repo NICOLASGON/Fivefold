@@ -1,7 +1,7 @@
 extends "res://scripts/menu_shell.gd"
-## Pause menu toggled with Escape (or Start on a gamepad), in the same panel as
-## the start screen: resume, the score and the rules of the match, preferences,
-## controls, and ways out, which ask first. Keeps running while the tree is
+## Pause menu toggled with Escape (or Start on a gamepad), in the same frame as
+## the start screen: the score and the rules of the match, preferences and
+## controls; in the deck, resume and the ways out, which ask first. Keeps running while the tree is
 ## paused. In a network game nothing stops: the match goes on behind the menu,
 ## and only the host can restart it or go back to the lobby.
 
@@ -32,12 +32,15 @@ func _ready() -> void:
 	root.visible = false
 
 
-## The game stays visible, dimmed; clicks don't reach it.
+## The game shows through, out of focus; clicks don't reach it.
 func _build_background() -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(Kit.DARK, 0.5)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(dim)
+	var glass := ColorRect.new()
+	var frosted := ShaderMaterial.new()
+	frosted.shader = preload("res://shaders/frosted.gdshader")
+	frosted.set_shader_parameter("tint", Kit.GROUND)
+	glass.material = frosted
+	glass.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(glass)
 
 
 func set_network(online: bool, hosting: bool) -> void:
@@ -48,46 +51,77 @@ func set_network(online: bool, hosting: bool) -> void:
 func _fill() -> void:
 	clear_entries()
 	set_title("Menu" if _network else "Pause")
-	_resume = add_action("Reprendre", close)
+	add_page("match", "Match", _match_page)
 	add_common_pages()
+
+
+## The same on every page: the way back to the game is always there.
+func _common_deck() -> Control:
+	var line := Kit.row(12)
+	var ways := []
 	if _hosting or not _network:
-		add_action("Recommencer", _ask_restart)
-		add_action("Retour au salon" if _network else "Retour au menu", _ask_change)
+		ways.append(["Recommencer", _ask_restart])
+		ways.append(["Retour au salon" if _network else "Retour au menu", _ask_change])
 	if _network:
-		add_action("Fermer la partie" if _hosting else "Quitter la partie", _ask_leave)
-	add_action("Quitter le jeu", _ask_quit, true)
-	_builders["match"] = _match_page
+		ways.append(["Fermer la partie" if _hosting else "Quitter la partie", _ask_leave])
+	ways.append(["Quitter le jeu", _ask_quit])
+	for way: Array in ways:
+		var button := Kit.button(way[0], way[1])
+		button.custom_minimum_size = Vector2(200, 64)
+		line.add_child(button)
+	_resume = Kit.button("Reprendre", close, "Primary")
+	return Kit.deck(line, _resume)
 
 
+func _focus_first() -> void:
+	if page == "match":
+		focus(_resume)
+	else:
+		super()
+
+
+## The rules on the left, the score on the right.
 func _match_page() -> Control:
-	var box := Kit.column(14)
+	var line := Kit.row(64)
 	var mode: Dictionary = Kit.MODES.get(match_info.get("mode", ""), {"name": "", "text": ""})
-	box.add_child(Kit.heading(mode.name, 38))
-	box.add_child(Kit.label("%s, soldats IA : %s" % [Level.MAPS.get(match_info.get("map", ""), {"name": ""}).name,
-		Kit.Skills.LEVELS[Kit.Skills.known(match_info.get("skill", ""))].name.to_lower()], 24, Kit.SOFT))
-	var line := Kit.row()
-	box.add_child(line)
+	var about := Kit.column(18)
+	about.custom_minimum_size.x = 440
+	about.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_child(about)
+	var title := Kit.heading(mode.name, 50)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.add_child(title)
+	about.add_child(Kit.label("%s, soldats IA : %s" % [Level.MAPS.get(match_info.get("map", ""), {"name": ""}).name,
+		Kit.Skills.LEVELS[Kit.Skills.known(match_info.get("skill", ""))].name.to_lower()], 21))
+	about.add_child(Kit.paragraph(mode.text, 0, Kit.TEXT))
+	if _network:
+		about.add_child(Kit.label("Le match continue pendant que ce menu est ouvert.", 18, Kit.RED_LIGHT))
+
+	var result := Kit.column(24)
+	result.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	result.alignment = BoxContainer.ALIGNMENT_CENTER
+	line.add_child(result)
+	var sides := Kit.row(8)
+	sides.alignment = BoxContainer.ALIGNMENT_CENTER
+	result.add_child(sides)
 	for team in 2:
-		var side := PanelContainer.new()
-		side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var style := StyleBoxFlat.new()
-		style.bg_color = Kit.HudCanvas.TEAM[team].darkened(0.35)
-		style.set_content_margin_all(12)
-		side.add_theme_stylebox_override("panel", style)
-		line.add_child(side)
+		var side := Kit.panel(Kit.TEAM[team], 28, 22, 28, 18)
+		side.custom_minimum_size = Vector2(330, 330)
+		sides.add_child(side)
 		var inside := Kit.column(0)
 		side.add_child(inside)
-		var points := Kit.heading(str(match_info.get("score", [0, 0])[team]), 84)
-		var who := Kit.label(["Bleus", "Rouges"][team])
-		for text: Label in [points, who]:
-			text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var who := Kit.heading(["Bleus", "Rouges"][team], 27, Color.WHITE)
+		var points := Kit.heading(str(match_info.get("score", [0, 0])[team]), 230, Color.WHITE)
+		points.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		points.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		for text: Label in [who, points]:
+			# Face to face, on both sides of the middle.
+			text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if team == 0 else HORIZONTAL_ALIGNMENT_LEFT
 			inside.add_child(text)
-	box.add_child(Kit.label("Tes éliminations : %d" % match_info.get("kills", 0), 24))
-	box.add_child(Kit.paragraph(mode.text))
-	if _network:
-		box.add_child(Kit.paragraph("Le match continue pendant que ce menu est ouvert.", 0, Kit.AMBER))
-	box.set_meta("first_focus", _resume)
-	return box
+	var kills := Kit.label("Tes éliminations : %d" % match_info.get("kills", 0), 21)
+	kills.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result.add_child(kills)
+	return line
 
 
 # ---------------------------------------------------------------- questions --

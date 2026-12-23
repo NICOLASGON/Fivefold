@@ -1,8 +1,8 @@
 extends "res://scripts/menu_shell.gd"
-## Start screen: the match to play (mode and map, the last ones offered
-## first), the local network, the preferences and the controls, beside the
-## arena itself, which shows the map and the objectives picked. In a network
-## game it becomes the lobby. Shortcuts: 1 and 2 for the mode, C for the map.
+## Start screen: the match to play (mode, map and opponents, the last ones
+## offered first) under a scale model of the map picked, the local network, the
+## preferences and the controls. In a network game it becomes the lobby.
+## Shortcuts: 1 and 2 for the mode, C for the map.
 
 signal chosen(mode: String)
 signal map_chosen(map: String)
@@ -10,112 +10,117 @@ signal quit_requested
 
 const NetPage := preload("res://scripts/net_page.gd")
 const LobbyPage := preload("res://scripts/lobby_page.gd")
-const ArenaMarkers := preload("res://scripts/arena_markers.gd")
+const Stage := preload("res://scripts/menu_stage.gd")
+const MapPictures := preload("res://scripts/map_pictures.gd")
 const Level := preload("res://scripts/level.gd")
+## Pages with the scale model behind them.
+const ON_STAGE := ["play", "lobby"]
+## Before the real arena, hidden behind the menu, stops being drawn: long
+## enough for the graphics card to get ready for it.
+const WARM_UP := 1.0
 
 var map := Level.DEFAULT_MAP
 var mode := "ctf"
-## The arena behind the menu.
-var level: Node3D:
-	set(value):
-		level = value
-		if _markers:
-			_markers.level = value
 
-var _markers: Control
-var _built_map := ""  # the one main.gd has built
+var _stage: Stage
 var _done := false
-var _mode_buttons := {}
-var _map_buttons := {}
-var _skill_buttons := {}
+var _options := {}  # see Kit.match_deck
+var _mode_title: Label
 var _rules: Label
 
 
 func _ready() -> void:
 	layer = 9
 	super()
-	_built_map = map
 	mode = Settings.last_mode if Kit.MODES.has(Settings.last_mode) else "ctf"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	add_child(MapPictures.new())
+	get_tree().create_timer(WARM_UP).timeout.connect(_hide_arena)
 	Net.lobby_changed.connect(_on_lobby_changed)
 	if Net.online and not Net.players.is_empty():
 		_on_lobby_changed()
 		return
-	set_title("FpsGame")
+	set_title("Fivefold")
 	add_page("play", "Jouer", _play_page)
 	add_page("network", "Réseau local", _network_page)
 	add_common_pages()
-	add_action("Quitter le jeu", func() -> void: quit_requested.emit(), true)
+	add_action("Quitter le jeu", func() -> void: quit_requested.emit())
 	open_page("play" if Net.farewell == "" else "network")
 
 
+func _hide_arena() -> void:
+	if is_inside_tree() and not _done:
+		get_viewport().disable_3d = true
+
+
+func _exit_tree() -> void:
+	get_viewport().disable_3d = false
+
+
 func _build_background() -> void:
-	_markers = ArenaMarkers.new()
-	_markers.level = level
-	root.add_child(_markers)
+	super()
+	_stage = Stage.new()
+	_stage.map = map
+	_stage.mode = mode
+	root.add_child(_stage)
+
+
+func _on_page(id: String) -> void:
+	_stage.visible = ON_STAGE.has(id)
+	_stage.centred = id == "lobby"
 
 
 func _process(_delta: float) -> void:
-	_markers.mode = Net.lobby_mode if Net.online and not Net.players.is_empty() else mode
+	var in_lobby := Net.online and not Net.players.is_empty()
+	_stage.mode = Net.lobby_mode if in_lobby else mode
+	_stage.map = Net.lobby_map if in_lobby else map
 
 
 # --------------------------------------------------------------------- play --
 
 func _play_page() -> Control:
-	var box := Kit.column(10)
-	box.add_child(Kit.heading("Nouvelle partie"))
-	box.add_child(Kit.paragraph("5 contre 5, première équipe à 5 manches gagnées.", 1))
-	box.add_child(Kit.gap(4))
-	box.add_child(Kit.heading("Mode", 26))
-	_mode_buttons = Kit.mode_choices(box, false, _pick_mode)
-	_rules = Kit.paragraph("", 3, Kit.INK)
-	box.add_child(_rules)
-	box.add_child(Kit.gap(4))
-	box.add_child(Kit.heading("Carte", 26))
-	_map_buttons = Kit.map_choices(box, false, _pick_map)
-	box.add_child(Kit.gap(4))
-	box.add_child(Kit.heading("Adversaires IA", 26))
-	_skill_buttons = Kit.skill_choices(box, func(skill: String) -> void: Settings.change(&"last_skill", skill))
-	box.add_child(Kit.spacer())
-	var start := Kit.button("Lancer la partie", _start, "Primary")
-	box.add_child(start)
-	box.set_meta("first_focus", start)
-	_mode_buttons[mode].button_pressed = true
-	_map_buttons[map].button_pressed = true
-	_skill_buttons[Kit.Skills.known(Settings.last_skill)].button_pressed = true
-	_rules.text = Kit.MODES[mode].text
+	var box := Kit.column(18)
+	_mode_title = Kit.heading("", 52)
+	_mode_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rules = Kit.paragraph("", 0, Kit.TEXT)
+	for text: Label in [_mode_title, _rules, Kit.paragraph("5 contre 5, première équipe à 5 manches gagnées.")]:
+		text.custom_minimum_size.x = 372
+		text.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		box.add_child(text)
+	_options = Kit.match_deck(_pick_mode, _pick_map, func(skill: String) -> void: Settings.change(&"last_skill", skill), _start)
+	box.set_meta("deck", _options.root)
+	box.set_meta("first_focus", _options.start)
+	_options.maps[map].button_pressed = true
+	_options.skills[Kit.Skills.known(Settings.last_skill)].button_pressed = true
+	_pick_mode(mode)
 	return box
 
 
 func _pick_mode(picked: String) -> void:
 	mode = picked
-	_mode_buttons[mode].button_pressed = true
+	_options.modes[mode].button_pressed = true
+	_mode_title.text = Kit.MODES[mode].name
 	_rules.text = Kit.MODES[mode].text
 
 
-## The button lights up first: building the arena takes a moment.
 func _pick_map(picked: String) -> void:
 	map = picked
-	_map_buttons[map].button_pressed = true
-	for i in 2:
-		await get_tree().process_frame
-	_build_map()
+	_options.maps[map].button_pressed = true
 
 
-func _build_map() -> void:
-	if not _done and map != _built_map:
-		_built_map = map
-		map_chosen.emit(map)
-
-
-## Only the first press counts.
+## Only the first press counts. The button answers first: building the arena
+## takes a moment.
 func _start() -> void:
 	if _done:
 		return
-	_build_map()
 	_done = true
+	_options.start_title.text = "Préparation…"
+	for i in 2:
+		await get_tree().process_frame
+	map_chosen.emit(map)
 	Settings.change(&"last_mode", mode)
 	Settings.change(&"last_map", map)
+	get_viewport().disable_3d = false
 	chosen.emit(mode)
 
 
@@ -136,7 +141,7 @@ func _on_lobby_changed() -> void:
 	set_title("Salon")
 	add_page("lobby", "Équipes", func() -> Control: return LobbyPage.new())
 	add_common_pages()
-	add_action("Fermer la partie" if Net.hosting else "Quitter le salon", _ask_leave, true)
+	add_action("Fermer la partie" if Net.hosting else "Quitter le salon", _ask_leave)
 	open_page("lobby")
 
 
@@ -165,7 +170,7 @@ func _back() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if page == "play" and not _asking and event is InputEventKey and event.pressed and not event.echo:
+	if page == "play" and not _done and not _asking and event is InputEventKey and event.pressed and not event.echo:
 		var modes := Kit.MODES.keys()
 		for i in modes.size():
 			if event.is_action_pressed("weapon_%d" % (i + 1)):

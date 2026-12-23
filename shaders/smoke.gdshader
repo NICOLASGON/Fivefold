@@ -17,7 +17,9 @@ uniform vec3 lit : source_color = vec3(0.82, 0.80, 0.77);
 uniform vec3 shade : source_color = vec3(0.36, 0.38, 0.42);
 
 const float BOUNDS = 1.25;  // the mesh, compared with the cloud
-const float STEP = 0.34;
+// Length of a step, in metres: longer on small computers (see graphics.gd). The
+// cloud hides as much either way.
+global uniform float smoke_step;
 const int STEPS = 52;
 const float EXTINCTION = 3.6;  // per metre
 
@@ -60,6 +62,9 @@ void fragment() {
 
 	// No further than what stands in the way.
 	float depth = textureLod(depth_texture, SCREEN_UV, 0.0).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	depth = depth * 2.0 - 1.0;  // OpenGL, on old graphics cards
+#endif
 	vec4 solid = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	far = min(far, length(solid.xyz / solid.w));
 	if (far <= near) {
@@ -68,7 +73,7 @@ void fragment() {
 
 	// Each pixel starts a little further than its neighbour: no visible slices.
 	float shift = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
-	float along = near + STEP * shift;
+	float along = near + smoke_step * shift;
 	float clear = 1.0;
 	vec3 light = vec3(0.0);
 	for (int i = 0; i < STEPS && along < far; i++) {
@@ -84,7 +89,7 @@ void fragment() {
 			float sunlit = exp(-above * 2.2);
 			float height = clamp(at.y / size.y * 0.5 + 0.5, 0.0, 1.0);
 			vec3 tone = mix(shade * mix(0.65, 1.2, height), lit, sunlit);
-			float passes = exp(-here * EXTINCTION * thickness * min(STEP, far - along));
+			float passes = exp(-here * EXTINCTION * thickness * min(smoke_step, far - along));
 			light += clear * (1.0 - passes) * tone;
 			clear *= passes;
 			if (clear < 0.02) {
@@ -92,7 +97,7 @@ void fragment() {
 				break;
 			}
 		}
-		along += STEP;
+		along += smoke_step;
 	}
 	float hides = 1.0 - clear;
 	ALBEDO = light / max(hides, 0.001);

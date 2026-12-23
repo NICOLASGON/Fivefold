@@ -4,6 +4,10 @@ extends Node
 ## audio bus of the announcer.
 
 signal changed
+## The picture is to be drawn another way (see graphics.gd).
+signal quality_changed
+
+const Graphics := preload("res://scripts/graphics.gd")
 
 const PATH := "user://settings.cfg"
 const VOICE_BUS := &"Voice"
@@ -28,6 +32,8 @@ var fov := 90.0
 var volume := 1.0
 var voice_volume := 1.0
 var fullscreen := true
+## "low", "medium" or "high": what suits the computer until the player chooses.
+var quality := "high"
 ## What the start screen offers first.
 var last_mode := "ctf"
 var last_map := ""
@@ -43,8 +49,12 @@ func _ready() -> void:
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, VOICE_BUS)
 	AudioServer.set_bus_send(AudioServer.bus_count - 1, WORLD_BUS)
+	quality = Graphics.suggested()
 	var config := ConfigFile.new()
 	if config.load(PATH) == OK:
+		var chosen := str(config.get_value("settings", "quality", quality))
+		if Graphics.LEVELS.has(chosen):
+			quality = chosen
 		mouse_sensitivity = clampf(_number(config, "mouse_sensitivity"), 0.2, 3.0)
 		stick_sensitivity = clampf(_number(config, "stick_sensitivity"), 0.2, 3.0)
 		invert_y = config.get_value("settings", "invert_y", false) == true
@@ -58,6 +68,9 @@ func _ready() -> void:
 		if not fullscreen:
 			_apply_window()
 	_apply_volumes()
+	Graphics.apply_shared()
+	_fit()
+	get_window().size_changed.connect(_fit)
 
 
 func _process(delta: float) -> void:
@@ -83,12 +96,17 @@ func change(what: StringName, value: Variant) -> void:
 			_apply_volumes()
 		&"fullscreen":
 			_apply_window()
+		&"quality":
+			Graphics.apply_shared()
+			_fit()
+			quality_changed.emit()
 	changed.emit()
 
 
 func reset() -> void:
 	for what: String in DEFAULTS:
 		change(what, DEFAULTS[what])
+	change(&"quality", Graphics.suggested())
 
 
 func toggle_fullscreen() -> void:
@@ -109,6 +127,10 @@ func _apply_window() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
+func _fit() -> void:
+	Graphics.fit(get_window(), get_window().size.y)
+
+
 func _apply_volumes() -> void:
 	_set_volume(0, volume)
 	_set_volume(AudioServer.get_bus_index(VOICE_BUS), voice_volume)
@@ -127,6 +149,7 @@ func _save() -> void:
 	for what: String in DEFAULTS:
 		config.set_value("settings", what, get(what))
 	config.set_value("settings", "fullscreen", fullscreen)
+	config.set_value("settings", "quality", quality)
 	config.set_value("last", "mode", last_mode)
 	config.set_value("last", "map", last_map)
 	config.set_value("last", "skill", last_skill)

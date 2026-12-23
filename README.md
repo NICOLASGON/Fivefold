@@ -1,4 +1,4 @@
-# FpsGame — prototype FPS Godot 4
+# Fivefold — prototype FPS Godot 4
 
 Tout est généré en code (GDScript) : entrées, arène, caisses physiques, joueur, armes, grenades, réticule, drapeaux, bombe.
 Seuls le corps des soldats (`assets/characters`), les armes et la bombe (`assets/weapons`), modélisés dans Blender, les voix de l'annonceur et quelques bruitages (`assets/sfx`) et les polices du HUD (`assets/fonts`) sont des fichiers ;
@@ -16,9 +16,9 @@ les crédits et licences des voix et des polices sont dans le `CREDITS.md` de le
 
 | Système | À envoyer | Premier lancement |
 |---|---|---|
-| Windows (x86_64) | `FpsGame-…-windows.zip` | SmartScreen : « Informations complémentaires » → « Exécuter quand même » |
-| macOS (Intel et Apple Silicon) | `FpsGame-…-macos.zip` | Bloqué au premier essai : Réglages Système → Confidentialité et sécurité → « Ouvrir quand même » |
-| Linux (x86_64) | `FpsGame-…-linux.tar.gz` | Extraire, puis `./FpsGame.x86_64` |
+| Windows (x86_64) | `Fivefold-…-windows.zip` | SmartScreen : « Informations complémentaires » → « Exécuter quand même » |
+| macOS (Intel et Apple Silicon) | `Fivefold-…-macos.zip` | Bloqué au premier essai : Réglages Système → Confidentialité et sécurité → « Ouvrir quand même » |
+| Linux (x86_64) | `Fivefold-…-linux.tar.gz` | Extraire, puis `./Fivefold.x86_64` |
 
 Ces avertissements viennent de ce que le jeu n'est pas signé par un éditeur reconnu (macOS : signature locale, sans notarisation).
 
@@ -204,13 +204,17 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 
 ## Gameplay — 5 contre 5 par manches, deux modes
 - Écran de départ (`scripts/main_menu.gd`) : le mode (**Capture du drapeau** ou **Bombe**) et la carte, puis « Lancer la partie ».
-  Le dernier choix est gardé : Entrée suffit pour rejouer. À droite, l'arène choisie vue de haut, avec ses objectifs.
+  Le dernier choix est gardé : Entrée suffit pour rejouer. Au-dessus, la carte choisie en maquette, avec ses objectifs,
+  entre un soldat bleu et un soldat rouge.
   Tout se fait à la souris, au clavier (flèches, Entrée, Échap, Page préc. / suiv., 1 et 2 pour le mode, C pour la carte)
   ou à la manette (croix, A, B, LB et RB).
 - Menu pause : le score, les règles du mode, les réglages et les commandes. « Recommencer », « Retour au menu » et
   « Quitter le jeu » demandent confirmation. La fin d'un match ramène à l'écran de départ.
 - Réglages (`user://settings.cfg`, appliqués aussitôt) : sensibilité de la souris et du stick, axe vertical inversé,
-  champ de vision (70 à 110°), plein écran, volume général et volume de l'annonceur.
+  qualité graphique, champ de vision (70 à 110°), plein écran, volume général et volume de l'annonceur.
+- Qualité graphique (`scripts/graphics.gd`) : **Basse** (image 3D en 720 lignes au plus, ombres simples, sans relief ni effets),
+  **Moyenne** (1080 lignes au plus, ombres et halos, sans éclairage indirect ni reflets) ou **Haute** (tout). Au premier lancement,
+  le jeu choisit selon la carte graphique. Les textes gardent toujours la pleine résolution, et la fumée cache autant partout.
 - Toi + 4 alliés IA (bleus, au sud) contre 5 ennemis IA (rouges, au nord).
 - Manche : 6 s de gel au départ (personne ne bouge ni ne tire), puis 2 min maximum.
 
@@ -374,10 +378,15 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   (`shaders/explosion.gdshader`), onde de choc (`shaders/shockwave.gdshader`), braises, débris, poussière, trace de brûlure,
   secousse de la caméra (elle ne déplace pas la visée).
 - `scripts/main_menu.gd` — écran de départ : mode, carte, accès au réseau, aux réglages et aux commandes ; devient le salon en réseau.
-- `scripts/menu_shell.gd` — cadre commun de l'écran de départ et du menu pause : panneau, navigation, confirmations, aide des touches.
+- `scripts/menu_shell.gd` — cadre commun de l'écran de départ et du menu pause : barre de navigation en haut, page, bandeau
+  d'actions en bas (il pose aussi les questions de confirmation), aide des touches.
 - `scripts/menu_kit.gd` — thème des menus (couleurs, polices, états) et éléments réutilisables.
+- `scripts/graphics.gd` — les trois niveaux de qualité graphique et ce que chacun active.
 - `scripts/settings_page.gd`, `scripts/controls_page.gd` — pages des réglages et des commandes.
-- `scripts/arena_markers.gd` — panneaux des objectifs plantés dans l'arène de l'écran de départ.
+- `scripts/menu_stage.gd` — décor de l'écran de départ et du salon : maquette de la carte (tirée des plans de `level.gd`) et soldats.
+- `scripts/level_model.gd` — la vraie carte, à regarder seulement : caisses, soleil du match, sans navigation.
+- `scripts/map_pictures.gd` — photos des cartes vues de haut, prises à l'ouverture du menu pour les boutons de choix.
+- `shaders/frosted.gdshader` — le jeu, flou et assombri, derrière le menu pause, la boutique et le bandeau des menus.
 - `scripts/settings.gd` — préférences du joueur (autoload `Settings`).
 - `scripts/net.gd` — réseau local (autoload `Net`) : connexion, recherche des parties, salon, messages entre machines.
   Augmenter `VERSION` quand les messages ou les cartes changent.

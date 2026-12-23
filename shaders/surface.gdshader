@@ -15,6 +15,8 @@ uniform vec3 albedo2 : source_color = vec3(0.5);
 uniform int pattern = 0;
 uniform bool local_coords = false;
 uniform float relief = 1.0;
+// 0: no relief, for small computers (see graphics.gd).
+global uniform float surface_relief;
 // Top of the hazard stripe band (world y) on the sides of the platform, < 0: none.
 uniform float hazard_top = -1.0;
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
@@ -160,7 +162,7 @@ void fragment() {
 	// Relief: finite differences of the height pattern, faded out in the distance
 	// where it would only shimmer.
 	float distance_fade = 1.0 - smoothstep(18.0, 45.0, length(VERTEX));
-	float depth = 0.004 * relief * distance_fade;
+	float depth = 0.004 * relief * surface_relief * distance_fade;
 	float e = 0.004;
 	float h0 = height(uv, wy, face, aa);
 	vec3 bumped = n;

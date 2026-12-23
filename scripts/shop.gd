@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Where you buy weapons, grenades and ammunition (key B near the start area).
-## The game goes on behind it: it sits on the right, clear of the minimap and
-## of the middle of the screen. Two pages, weapons and gear (Tab goes from one
+## The game goes on behind it: it is a band at the bottom, like the deck of the
+## menus but of dark glass, clear of the minimap, of the score and of the middle of the screen. Two pages, weapons and gear (Tab goes from one
 ## to the other); the number keys buy at once, like a click. It only
 ## asks (`bought`); the host decides (see net_client_buy in main.gd).
 
@@ -13,9 +13,10 @@ const Economy := preload("res://scripts/economy.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const Models := preload("res://scripts/models.gd")
 
-const WIDTH := 540.0
+const SIDE := 28
 const PAGES: Array[String] = ["Armes", "Équipement"]
-const PICTURE := Vector2i(132, 46)
+const PICTURE := Vector2i(166, 74)
+const CELL_HEIGHT := 192
 
 var player: Node3D
 var money := 0:
@@ -35,7 +36,7 @@ var _hints_for := -1
 var _page := 0
 var _tabs: Array[Button] = []
 var _pages: Array[Control] = []
-var _rows := {}  # item -> {button, name, text, price}
+var _rows := {}  # item -> {button, inside, text, price}
 
 
 ## Rounds, for the ammunition.
@@ -46,10 +47,10 @@ class Rounds extends Control:
 
 	func _draw() -> void:
 		for i in 5:
-			var x := 30.0 + i * 15.0
-			draw_rect(Rect2(x, 19, 10, 24), Kit.AMBER.darkened(0.2))
-			draw_colored_polygon(PackedVector2Array([Vector2(x, 17), Vector2(x + 2, 9), Vector2(x + 5, 4),
-				Vector2(x + 8, 9), Vector2(x + 10, 17)]), Color(0.78, 0.5, 0.3))
+			var x := size.x / 2.0 - 39.0 + i * 17.0
+			draw_rect(Rect2(x, 32, 11, 28), Color(0.79, 0.57, 0.18))
+			draw_colored_polygon(PackedVector2Array([Vector2(x, 30), Vector2(x + 2, 21), Vector2(x + 5.5, 15),
+				Vector2(x + 9, 21), Vector2(x + 11, 30)]), Color(0.66, 0.36, 0.2))
 
 
 func _ready() -> void:
@@ -61,80 +62,79 @@ func _ready() -> void:
 	_root.visible = false
 	add_child(_root)
 
-	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(Kit.PANEL, 0.95)
-	style.set_content_margin_all(18)
-	panel.add_theme_stylebox_override("panel", style)
-	panel.anchor_left = 1.0
-	panel.anchor_right = 1.0
-	panel.offset_left = -WIDTH - 28.0
-	panel.offset_right = -28.0
-	panel.offset_top = 72.0
+	# Dark glass: the game is guessed behind it, out of focus.
+	var panel := Kit.panel(Kit.SURFACE, SIDE, 14, SIDE, 20)
+	Kit.glass(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_root.add_child(panel)
-	var box := Kit.column(6)
+	var box := Kit.column(12)
 	panel.add_child(box)
 
-	var header := Kit.row()
+	var header := Kit.row(8)
 	box.add_child(header)
-	var title := Kit.heading("Acheter", 40)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	_money_label = Kit.label("", 36, Kit.AMBER)
-	header.add_child(_money_label)
-	_time_label = Kit.label("", 21, Kit.SOFT)
-	box.add_child(_time_label)
-	var tabs := Kit.row(6)
-	box.add_child(tabs)
 	var group := ButtonGroup.new()
 	for page in PAGES.size():
 		var tab := Kit.choice(PAGES[page], group, show_page.bind(page))
-		tab.custom_minimum_size.y = 42
+		tab.custom_minimum_size = Vector2(160, 46)
+		tab.size_flags_horizontal = Control.SIZE_FILL
 		tab.focus_mode = Control.FOCUS_NONE
-		tabs.add_child(tab)
+		header.add_child(tab)
 		_tabs.append(tab)
-		var rows := Kit.column(6)
-		# As tall as the longest page, so the panel doesn't jump.
-		rows.custom_minimum_size.y = 8 * 58 + 7 * 6
-		box.add_child(rows)
-		_pages.append(rows)
-	for item: String in Economy.ITEMS:
-		var rows := _pages[int(Economy.ITEMS[item].has("gear"))]
-		rows.add_child(_build_row(item, rows.get_child_count() + 1))
+	var apart := Control.new()
+	apart.custom_minimum_size.x = 16
+	header.add_child(apart)
 	_hints = Kit.row(8)
-	box.add_child(_hints)
+	header.add_child(_hints)
+	header.add_child(Kit.spacer())
+	_time_label = Kit.label("", 19, Kit.SOFT)
+	header.add_child(_time_label)
+	_money_label = Kit.heading("", 36)
+	_money_label.custom_minimum_size.x = 226
+	_money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	header.add_child(_money_label)
+	for page in PAGES.size():
+		var cells := Kit.row(8)
+		box.add_child(cells)
+		_pages.append(cells)
+	for item: String in Economy.ITEMS:
+		var cells := _pages[int(Economy.ITEMS[item].has("gear"))]
+		cells.add_child(_build_cell(item, cells.get_child_count() + 1))
 
 
-func _build_row(item: String, number: int) -> Button:
+func _build_cell(item: String, number: int) -> Button:
 	var about: Dictionary = Economy.ITEMS[item]
 	var button := Button.new()
-	button.custom_minimum_size.y = 58
+	button.custom_minimum_size.y = CELL_HEIGHT
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(_choose.bind(item))
 	Kit.clickable(button)
-	var line := Kit.row(14)
-	line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(line)
-	var cap := Kit.cap(str(number))
-	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	line.add_child(cap)
+	var inside := Kit.column(0)
+	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 10)
+	inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(inside)
+	var top := Kit.row(0)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inside.add_child(top)
+	top.add_child(Kit.cap(str(number)))
+	top.add_child(Kit.spacer())
+	var price := Kit.label("", 21)
+	price.add_theme_font_override("font", Kit.font(700, 105))
+	top.add_child(price)
 	var picture := Rounds.new() if item == "ammo" else _picture(item)
-	picture.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	line.add_child(picture)
-	var texts := Kit.column(0)
-	texts.alignment = BoxContainer.ALIGNMENT_CENTER
-	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	line.add_child(texts)
-	var title := Kit.label(about.get("name", PlayerScript.WEAPONS.get(item, {}).get("name", "")), 23)
-	texts.add_child(title)
-	var text := Kit.label(about.text, 18, Kit.SOFT)
-	text.clip_text = true
-	texts.add_child(text)
-	var price := Kit.label(Economy.dollars(about.price), 26, Kit.AMBER)
-	price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	line.add_child(price)
-	_rows[item] = {"button": button, "line": line, "text": text, "price": price}
+	picture.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	inside.add_child(picture)
+	inside.add_child(Kit.spacer())
+	var title := Kit.label(about.get("name", PlayerScript.WEAPONS.get(item, {}).get("name", "")), 19)
+	title.clip_text = true
+	inside.add_child(title)
+	var text := Kit.label(about.text, 16, Kit.SOFT)
+	text.add_theme_font_override("font", Kit.medium())
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.add_theme_constant_override("line_spacing", 0)
+	text.custom_minimum_size.y = 42
+	inside.add_child(text)
+	_rows[item] = {"button": button, "inside": inside, "text": text, "price": price}
 	return button
 
 
@@ -170,11 +170,11 @@ func _picture(item: String) -> Control:
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = Color(0, 0, 0, 0)
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.75, 0.88, 0.95)
-	environment.ambient_light_energy = 1.4
+	environment.ambient_light_color = Color(0.85, 0.9, 0.95)
+	environment.ambient_light_energy = 1.9
 	camera.environment = environment
 	var light := DirectionalLight3D.new()
-	light.light_energy = 2.2
+	light.light_energy = 2.8
 	light.rotation_degrees = Vector3(-40, 60, 0)
 	view.add_child(light)
 	var shown := TextureRect.new()
@@ -220,7 +220,7 @@ func refresh() -> void:
 		row.text.text = text
 		row.price.text = Economy.dollars(Economy.price(item, player.armor))
 		row.button.disabled = obstacle != ""
-		row.line.modulate.a = 1.0 if obstacle == "" else 0.5
+		row.inside.modulate.a = 1.0 if obstacle == "" else 0.5
 
 
 func is_open() -> bool:
@@ -287,8 +287,10 @@ func _process(_delta: float) -> void:
 	var hints := [["A", "Acheter"], ["RB", other], ["B", "Fermer"]] if Shell._gamepad \
 		else [["1", ""], [str(_items().size()), "Acheter"], ["Tab", other], [Kit.key_name(KEY_B), "Fermer"]]
 	for hint: Array in hints:
-		_hints.add_child(Kit.cap(hint[0]))
-		_hints.add_child(Kit.label(hint[1] if hint[1] != "" else "à", 19, Kit.SOFT))
+		var key := Kit.cap(hint[0])
+		key.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_hints.add_child(key)
+		_hints.add_child(Kit.label(hint[1] if hint[1] != "" else "à", 17, Kit.SOFT))
 
 
 ## Before the buttons, which would take Tab to go from one to the next.

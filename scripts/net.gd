@@ -29,8 +29,8 @@ const TEAM_SIZE := 5
 const MAX_PLAYERS := TEAM_SIZE * 2
 const NAME_LENGTH := 14
 const JOIN_TIMEOUT := 6.0
-const ASK := "FpsGame?"
-const ANSWER := "FpsGame!"
+const ASK := "Fivefold?"
+const ANSWER := "Fivefold!"
 const SETTINGS_PATH := "user://net.cfg"
 ## Events kept for a game that is still loading.
 const MAX_WAITING_EVENTS := 2000

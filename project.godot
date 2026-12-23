@@ -14,7 +14,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="FpsGame"
+config/name="Fivefold"
 config/description="First-person shooter prototype"
 config/version="0.1.0"
 run/main_scene="res://main.tscn"
@@ -35,6 +35,17 @@ window/size/viewport_height=900
 window/size/mode=3
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+
+[shader_globals]
+
+smoke_step={
+"type": "float",
+"value": 0.34
+}
+surface_relief={
+"type": "float",
+"value": 1.0
+}
 
 [rendering]
 

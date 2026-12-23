@@ -8,7 +8,7 @@ const Kit := preload("res://scripts/menu_kit.gd")
 var map := "train"
 var mode := "ctf"
 
-var _finder: VBoxContainer
+var _finder: HBoxContainer
 var _connecting: VBoxContainer
 var _target: Label
 var _cancel: Button
@@ -20,32 +20,35 @@ var _join_message: Label
 
 
 func _init() -> void:
-	add_theme_constant_override("separation", 14)
-	add_child(Kit.heading("Réseau local"))
-	_finder = Kit.column(12)
+	add_theme_constant_override("separation", 32)
+	add_child(Kit.heading("Réseau local", 58))
+	_finder = Kit.row(72)
 	_finder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_finder)
-	_finder.add_child(Kit.paragraph("Jusqu'à 10 joueurs sur le même réseau. Des soldats IA prennent les places libres."))
-	_message = _message_label()
-	_finder.add_child(Kit.gap(4))
 
-	var name_row := Kit.row()
-	_finder.add_child(name_row)
-	var name_label := Kit.label("Ton nom")
-	name_label.custom_minimum_size.x = 100
-	name_row.add_child(name_label)
+	# On the left you and your own game, on the right those of the others.
+	var own := Kit.column(14)
+	own.custom_minimum_size.x = 440
+	_finder.add_child(own)
+	own.add_child(Kit.paragraph("Jusqu'à 10 joueurs sur le même réseau. Des soldats IA prennent les places libres.", 0, Kit.TEXT))
+	_message = _message_label(own)
+	own.add_child(Kit.gap(14))
+	own.add_child(Kit.label("Ton nom"))
 	_name_field = _field(Net.my_name, "Joueur")
 	_name_field.max_length = Net.NAME_LENGTH
-	name_row.add_child(_name_field)
-	_finder.add_child(Kit.gap(4))
+	own.add_child(_name_field)
+	own.add_child(Kit.gap(14))
 	var create := Kit.button("Créer une partie", _create, "Primary")
-	_finder.add_child(create)
+	own.add_child(create)
 	set_meta("first_focus", create)
 
-	var found_title := Kit.heading("Parties trouvées", 26)
-	found_title.custom_minimum_size.y = 48
-	found_title.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	_finder.add_child(found_title)
+	var others := Kit.column(14)
+	others.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sheet := Kit.panel(Kit.SURFACE, 32, 26, 32, 32, 5)
+	sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sheet.add_child(others)
+	_finder.add_child(sheet)
+	others.add_child(Kit.heading("Parties trouvées", 27))
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -54,34 +57,37 @@ func _init() -> void:
 	# Room for the outline of the focus, which the scroll area would cut.
 	var outset := MarginContainer.new()
 	outset.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	outset.add_theme_constant_override("margin_left", -6)
-	outset.add_theme_constant_override("margin_right", -6)
+	outset.add_theme_constant_override("margin_left", -8)
+	outset.add_theme_constant_override("margin_right", -8)
 	outset.add_child(scroll)
-	_finder.add_child(outset)
+	others.add_child(outset)
 	var inset := MarginContainer.new()
 	inset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for side: String in ["left", "right", "top", "bottom"]:
-		inset.add_theme_constant_override("margin_" + side, 6)
+		inset.add_theme_constant_override("margin_" + side, 8)
 	scroll.add_child(inset)
 	_games = Kit.column(10)
 	inset.add_child(_games)
 
-	_finder.add_child(Kit.heading("Rejoindre par adresse", 26))
+	others.add_child(Kit.heading("Rejoindre par adresse", 27))
 	var address_row := Kit.row()
-	_finder.add_child(address_row)
+	others.add_child(address_row)
 	_address_field = _field(Net.last_address, "192.168.1.20")
 	_address_field.text_submitted.connect(_join)
 	address_row.add_child(_address_field)
-	address_row.add_child(Kit.button("Rejoindre", func() -> void: _join(_address_field.text)))
+	var join := Kit.button("Rejoindre", func() -> void: _join(_address_field.text))
+	join.custom_minimum_size.x = 180
+	address_row.add_child(join)
+	_join_message = _message_label(others)
 
-	_join_message = _message_label()
-
-	_connecting = Kit.column(16)
+	_connecting = Kit.column(24)
 	_connecting.visible = false
 	add_child(_connecting)
-	_target = Kit.paragraph("", 0, Kit.INK)
+	_target = Kit.paragraph("", 0, Kit.TEXT)
 	_connecting.add_child(_target)
-	_cancel = Kit.button("Annuler", Net.cancel_join)
+	_cancel = Kit.button("Annuler", Net.cancel_join, "Page")
+	_cancel.custom_minimum_size.x = 220
+	_cancel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_connecting.add_child(_cancel)
 
 
@@ -105,15 +111,15 @@ func _field(text: String, hint: String) -> LineEdit:
 	var field := LineEdit.new()
 	field.text = text
 	field.placeholder_text = hint
-	field.custom_minimum_size.y = 50
+	field.custom_minimum_size.y = 54
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return field
 
 
-func _message_label() -> Label:
-	var made := Kit.paragraph("", 0, Kit.AMBER)
+func _message_label(into: Control) -> Label:
+	var made := Kit.paragraph("", 0, Kit.RED_LIGHT)
 	made.visible = false
-	_finder.add_child(made)
+	into.add_child(made)
 	return made
 
 
@@ -145,6 +151,7 @@ func _list_games() -> void:
 			entry.set_meta("id", id)
 			entry.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			entry.clip_text = true
+			entry.custom_minimum_size.y = 64
 			_games.add_child(entry)
 		var full: bool = found.players >= Net.MAX_PLAYERS
 		entry.disabled = full

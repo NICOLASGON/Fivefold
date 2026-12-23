@@ -44,6 +44,7 @@ const Economy := preload("res://scripts/economy.gd")
 const Shell := preload("res://scripts/menu_shell.gd")
 const GroundWeapon := preload("res://scripts/ground_weapon.gd")
 const ShopScript := preload("res://scripts/shop.gd")
+const Graphics := preload("res://scripts/graphics.gd")
 
 enum Phase { FREEZE, LIVE, ROUND_END, MATCH_END, MENU }
 
@@ -73,9 +74,6 @@ const HALF_ROUNDS := 4
 const TEAM_NAMES := ["bleus", "rouges"]
 const TEAM_ADJECTIVES := ["bleu", "rouge"]
 const SOLDIER_NAMES := ["Bleu %d", "Rouge %d"]
-## How far shadows go in the match, in metres.
-const SHADOW_DISTANCE := 100.0
-const MENU_FOV := 34.0
 ## Weapons lying on the ground: the oldest go beyond this many.
 const MAX_GROUND_WEAPONS := 20
 ## How far you throw your weapon or the bomb, and how far away you can send
@@ -138,6 +136,9 @@ const CRATES_EVERY := 6
 @export var save_records := true
 
 var _player: CharacterBody3D
+var _air: Environment
+var _sky: ProceduralSkyMaterial
+var _sun: DirectionalLight3D
 var _level: Node3D
 var _pause_menu: CanvasLayer
 var _hud: CanvasLayer
@@ -181,10 +182,6 @@ var _respawns: Array[Dictionary] = []
 var _bomb: Node3D
 var _minimap: Control
 var _menu: CanvasLayer
-var _menu_time := 0.0
-var _environment: Environment
-var _sky: ProceduralSkyMaterial
-var _sun: DirectionalLight3D
 var _crates: Array[Node3D] = []
 ## Who is in the match: slot -> {slot, team, peer (0: AI soldier), name, weapon,
 ## at, yaw, life, job (rank among the AI soldiers of the team)}, and their
@@ -289,7 +286,7 @@ func _ready() -> void:
 		_begin(mode)
 
 
-## Start screen (or lobby), beside the arena seen from above.
+## Start screen (or lobby), over the arena: nothing of it shows.
 func _show_menu() -> void:
 	_phase = Phase.MENU
 	_hud.visible = false
@@ -297,38 +294,13 @@ func _show_menu() -> void:
 	_player.set_process_unhandled_input(false)
 	_pause_menu.enabled = false
 	_spectator.current = true
-	_light_as_model(true)
+	_spectator.global_transform = _player.camera.global_transform
 	_menu = MainMenuScript.new()
 	_menu.map = map
-	_menu.level = _level
 	_menu.map_chosen.connect(_change_map)
 	_menu.chosen.connect(_begin)
 	_menu.quit_requested.connect(_quit)
 	add_child(_menu)
-
-
-## Behind the menu the arena looks like a model on a table: seen from far
-## away, without haze, with shadows everywhere.
-func _light_as_model(on: bool) -> void:
-	_environment.fog_enabled = not on
-	_environment.background_mode = Environment.BG_COLOR if on else Environment.BG_SKY
-	_environment.background_color = MainMenuScript.Kit.TABLE
-	_sun.directional_shadow_max_distance = 500.0 if on else SHADOW_DISTANCE
-	_spectator.fov = MENU_FOV if on else 80.0
-	_spectator.h_offset = 0.0
-
-
-## Seen from the south like on the minimap, swaying a little, and centred in
-## the part of the screen that the menu leaves free.
-func _frame_arena() -> void:
-	var world: Vector2 = _level.world_size()
-	var distance := maxf(world.x, world.y) * 2.95
-	var angle := 0.35 * sin(_menu_time * 0.16)
-	var height := 0.88  # radians above the horizon
-	_spectator.global_position = Vector3(sin(angle) * cos(height), sin(height), cos(angle) * cos(height)) * distance
-	_spectator.look_at(Vector3(0, 0, 0))
-	var metres_per_pixel := 2.0 * tan(deg_to_rad(MENU_FOV) / 2.0) * distance / get_viewport().get_visible_rect().size.y
-	_spectator.h_offset = -MainMenuScript.WIDTH / 2.0 * metres_per_pixel
 
 
 func _on_pause_toggled(open: bool) -> void:
@@ -354,6 +326,7 @@ func _build_level() -> void:
 	_level.map = map
 	add_child(_level)
 	_light_map()
+	Graphics.apply_to_lamps(_level)
 	_spawn_crates()
 
 
@@ -364,7 +337,6 @@ func _change_map(map_id: String) -> void:
 	map = map_id
 	_build_level()
 	_minimap.level = _level
-	_menu.level = _level
 	_player.position = _level.player_start + Vector3(0, 0.1, 0)
 
 
@@ -375,7 +347,6 @@ func _begin(chosen_mode: String) -> void:
 	if _menu:
 		_menu.queue_free()
 		_menu = null
-		_light_as_model(false)
 	_hud.visible = true
 	_player.set_process_unhandled_input(true)
 	_pause_menu.enabled = true
@@ -405,8 +376,6 @@ func _process(delta: float) -> void:
 	_timer -= delta
 	match _phase:
 		Phase.MENU:
-			_menu_time += delta
-			_frame_arena()
 			return
 		Phase.FREEZE:
 			var left := ceili(_timer)
@@ -2307,18 +2276,15 @@ func _setup_environment() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.1
-	# Bounce light and contact shadows.
-	env.sdfgi_enabled = true
+	# Bounce light and contact shadows. Which of these effects are on depends on
+	# the quality chosen (see graphics.gd).
 	env.sdfgi_use_occlusion = true
 	env.sdfgi_energy = 0.9
-	env.ssao_enabled = true
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.6
 	# Reflections on the damp patches of the floor and on bare metal.
-	env.ssr_enabled = true
 	env.ssr_max_steps = 48
 	# Glow around lamps and energy parts, light haze in the distance.
-	env.glow_enabled = true
 	env.glow_intensity = 0.7
 	env.glow_bloom = 0.04
 	env.glow_hdr_threshold = 1.2
@@ -2330,23 +2296,24 @@ func _setup_environment() -> void:
 	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 1.08
 
+	_air = env
+	_sky = sky_material
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
-	_environment = env
-	_sky = sky_material
 
 	# Warm low sun: long, soft-edged shadows.
 	var sun := DirectionalLight3D.new()
-	_sun = sun
 	sun.rotation_degrees = Vector3(-38.0, 35.0, 0.0)
 	sun.light_color = Color(1.0, 0.9, 0.76)
 	sun.light_energy = 1.5
-	sun.light_angular_distance = 0.8
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.2
-	sun.directional_shadow_max_distance = SHADOW_DISTANCE
 	add_child(sun)
+	_sun = sun
+	Graphics.apply_to_match(_air, _sun)
+	Settings.quality_changed.connect(func() -> void:
+		Graphics.apply_to_match(_air, _sun)
+		Graphics.apply_to_lamps(_level))
 
 
 ## The desert has a higher, brighter sun and dust in the air.
@@ -2355,7 +2322,8 @@ func _light_map() -> void:
 	_sun.rotation_degrees.x = -52.0 if desert else -38.0
 	_sun.light_energy = 1.9 if desert else 1.5
 	_sky.sky_horizon_color = Color(0.86, 0.76, 0.6) if desert else Color(0.78, 0.72, 0.66)
-	_environment.fog_light_color = Color(0.82, 0.71, 0.54) if desert else Color(0.7, 0.68, 0.66)
+	_air.fog_light_color = Color(0.82, 0.71, 0.54) if desert else Color(0.7, 0.68, 0.66)
+
 
 
 ## Piles of 4 crates (3 on the ground, 1 on top) at the level's pile spots.
