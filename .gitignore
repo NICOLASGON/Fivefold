@@ -1,5 +1,8 @@
 .godot/
 *.import
+# Import settings of the soldier's textures (mipmaps, normal map).
+!assets/characters/*.import
 export/
 .DS_Store
 .claude/settings.local.json
+*.blend1

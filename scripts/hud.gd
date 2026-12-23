@@ -56,7 +56,14 @@ class Vignette extends Control:
 				PackedColorArray([outer, outer, inner, inner]))
 
 
+## Seconds a full glare lasts, and how long it takes to fade at the end.
+const GLARE_TIME := 3.8
+const GLARE_FADE := 1.7
+
 var _canvas: Control
+var _glare: ColorRect
+var _glare_left := 0.0
+var _smoke: ColorRect
 var _watching := ""
 var _respawn_in := 0
 var _crosshair: Control
@@ -71,17 +78,51 @@ var _message_id := 0
 
 
 func _ready() -> void:
+	_smoke = _veil(Color(0.5, 0.51, 0.525))
 	_vignette = Vignette.new()
 	add_child(_vignette)
 	_scope = ScopeScript.new()
 	add_child(_scope)
 	_crosshair = CrosshairScript.new()
 	add_child(_crosshair)
+	_glare = _veil(Color.WHITE)
 	_canvas = CanvasScript.new()
 	add_child(_canvas)
 
 
+## A colour over the whole view, under the panels.
+func _veil(color: Color) -> ColorRect:
+	var veil := ColorRect.new()
+	veil.color = Color(color, 0.0)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(veil)
+	return veil
+
+
+## Dazzled by a flash (0 to 1); 0 clears it.
+func blind(glare: float) -> void:
+	_glare_left = maxf(_glare_left, glare * GLARE_TIME) if glare > 0.0 else 0.0
+
+
+func is_blind() -> bool:
+	return _glare_left > GLARE_FADE * 0.6
+
+
+## How much of the view the smoke around you fills.
+func set_smoke(amount: float) -> void:
+	_smoke.color.a = amount
+
+
+func set_gear(armor: int, helmet: bool, kit: bool) -> void:
+	_canvas.armor = armor
+	_canvas.helmet = helmet
+	_canvas.kit = kit
+
+
 func _process(delta: float) -> void:
+	_glare_left = maxf(_glare_left - delta, 0.0)
+	_glare.color.a = minf(_glare_left / GLARE_FADE, 1.0)
 	_glitch = move_toward(_glitch, 0.0, delta / 0.25)
 	_canvas.glitch = _glitch
 	var target := Vector2.ZERO
@@ -94,6 +135,10 @@ func _process(delta: float) -> void:
 		target = target.limit_length(SWAY_MAX)
 		_last_yaw = yaw
 		_last_pitch = pitch
+		# The crosshair opens up to where the next shot can go.
+		var cone: float = _player.current_spread() + _player.WEAPONS[_player.current].get("cone", 0.0)
+		var reach := tan(cone) / tan(deg_to_rad(_player.camera.fov) / 2.0) * _crosshair.size.y / 2.0
+		_crosshair.gap = lerpf(_crosshair.gap, clampf(reach, 4.0, 90.0), minf(delta * 25.0, 1.0))
 	_sway = _sway.lerp(target, 1.0 - exp(-delta * 10.0))
 	# Whole screen pixels only: a visor between two pixels would look blurred.
 	var layout := get_viewport().get_visible_rect().size
@@ -213,6 +258,11 @@ func set_carrying(text: String, icon := "flag", progress := -1.0) -> void:
 	_canvas.carrying_progress = progress
 
 
+## Whether that strip is free for something else.
+func is_strip_free() -> bool:
+	return _canvas.carrying == "" and _canvas.spectating == ""
+
+
 ## Adds "killer → victim" to the feed (top right), for 6 seconds.
 func add_kill(killer: String, killer_team: int, victim: String, victim_team: int, headshot: bool,
 		teamkill := false, mine := false) -> void:
@@ -227,6 +277,16 @@ func add_event(text: String, team: int, mine := false, icon := "flag") -> void:
 func set_health(current: int, maximum: int) -> void:
 	_canvas.set_health(current, maximum)
 	_vignette.low = current > 0 and current <= maximum * 0.3
+
+
+## Your money; a change shows for a moment beside it.
+func set_money(money: int) -> void:
+	_canvas.set_money(money)
+
+
+## How to buy, beside the money ("" when you can't).
+func set_shop_hint(text: String) -> void:
+	_canvas.shop_hint = text
 
 
 func set_kills(kills: int) -> void:

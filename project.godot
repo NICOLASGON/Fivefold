@@ -24,6 +24,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 [autoload]
 
+Settings="*res://scripts/settings.gd"
 Sfx="*res://scripts/sfx.gd"
 Net="*res://scripts/net.gd"
 

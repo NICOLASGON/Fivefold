@@ -7,6 +7,8 @@ extends Node3D
 ## or movement. A soldier leaves one body at a time: when it dies again, the
 ## body of its previous death sinks away.
 
+const Economy := preload("res://scripts/economy.gd")
+
 const FALL_TIME := 0.5
 const BOUNCE_TIME := 0.25
 const BOUNCE_ANGLE := 0.12  # radians the body springs back up after hitting the ground
@@ -47,6 +49,9 @@ var _weapon_to := Transform3D.IDENTITY
 func setup(model: Node3D, fall_direction: Vector3) -> void:
 	_model = model
 	_rest_basis = model.transform.basis
+	# Its lights go out.
+	if model.has_meta("glow_material"):
+		model.get_meta("glow_material").emission_energy_multiplier = 0.05
 	var flat := Vector3(fall_direction.x, 0.0, fall_direction.z)
 	if flat.length() < 0.01:
 		flat = _rest_basis.z  # backwards
@@ -54,7 +59,9 @@ func setup(model: Node3D, fall_direction: Vector3) -> void:
 	# The weapon leaves the body first: it falls on its own, and the body is
 	# measured without it.
 	var weapon := model.find_child("Weapon", true, false) as Node3D
-	if weapon:
+	if weapon and Economy.is_main(weapon.get_meta("kind", "")):
+		weapon.free()  # on the ground for others to take: see ground_weapon.gd
+	elif weapon:
 		_drop_weapon(weapon, flat)
 	# Rotating about this axis tips the top of the body towards `flat`.
 	_axis = flat.cross(Vector3.DOWN).normalized()

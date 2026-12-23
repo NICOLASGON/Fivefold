@@ -14,6 +14,9 @@ extends Node3D
 ##   HALF_ROUNDS rounds.
 ## The first team to win WIN_ROUNDS rounds wins the match.
 ##
+## Everyone starts with a knife and a pistol and buys the rest near the start
+## area, with the money of eliminations and rounds (see economy.gd).
+##
 ## On a local network (see net.gd), other players take the place of AI
 ## soldiers in either team. The host's game decides everything: it tells every
 ## machine, itself included, what happens (Net.tell), and the net_* functions
@@ -30,12 +33,15 @@ const Surfaces := preload("res://scripts/surfaces.gd")
 const Models := preload("res://scripts/models.gd")
 const FlagScript := preload("res://scripts/flag.gd")
 const BombScript := preload("res://scripts/bomb.gd")
-const ModeMenuScript := preload("res://scripts/mode_menu.gd")
-const NetMenuScript := preload("res://scripts/net_menu.gd")
+const MainMenuScript := preload("res://scripts/main_menu.gd")
 const PuppetScript := preload("res://scripts/puppet.gd")
 const ProjectileScript := preload("res://scripts/projectile.gd")
 const GrenadeScript := preload("res://scripts/grenade.gd")
+const Smoke := preload("res://scripts/smoke.gd")
 const Explosion := preload("res://scripts/explosion.gd")
+const Economy := preload("res://scripts/economy.gd")
+const GroundWeapon := preload("res://scripts/ground_weapon.gd")
+const ShopScript := preload("res://scripts/shop.gd")
 
 enum Phase { FREEZE, LIVE, ROUND_END, MATCH_END, MENU }
 
@@ -65,6 +71,11 @@ const HALF_ROUNDS := 4
 const TEAM_NAMES := ["bleus", "rouges"]
 const TEAM_ADJECTIVES := ["bleu", "rouge"]
 const SOLDIER_NAMES := ["Bleu %d", "Rouge %d"]
+## How far shadows go in the match, in metres.
+const SHADOW_DISTANCE := 100.0
+const MENU_FOV := 34.0
+## Weapons lying on the ground: the oldest go beyond this many.
+const MAX_GROUND_WEAPONS := 20
 ## Network: positions are sent every SEND_EVERY physics frames, the crates
 ## that moved every CRATES_EVERY.
 const SEND_EVERY := 2
@@ -76,7 +87,7 @@ const CRATES_EVERY := 6
 ## at first); the start screen lets you change it.
 @export var map := ""
 @export var spawn_crates := true
-@export var freeze_time := 4.0
+@export var freeze_time := 6.0
 @export var round_time := 120.0
 @export var round_end_time := 4.0
 ## Seconds between a death and the return to the fight (0: at once). While
@@ -111,7 +122,9 @@ var _respawns: Array[Dictionary] = []
 var _bomb: Node3D
 var _minimap: Control
 var _menu: CanvasLayer
-var _menu_angle := 0.0
+var _menu_time := 0.0
+var _environment: Environment
+var _sun: DirectionalLight3D
 var _crates: Array[Node3D] = []
 ## Who is in the match: slot -> {slot, team, peer (0: AI soldier), name, weapon,
 ## at, yaw, life, job (rank among the AI soldiers of the team)}, and their
@@ -130,11 +143,23 @@ var _seen := 0
 ## Host: where the clients last saw each crate. Client: where each one goes.
 var _crate_spots: Array[Transform3D] = []
 var _shown_grenades := {}
+## Host: the money and gear of everyone (see economy.gd). Players by peer id,
+## AI soldiers by team and job ("0/3"), so they keep it if their slot changes.
+var _purses := {}
+## Host: rounds each team has lost in a row.
+var _losses := [0, 0]
+var _shop: CanvasLayer
+var _money := Economy.START
+## Seconds left to buy in this life.
+var _buy_left := 0.0
+## Main weapons on the ground: id -> node (see ground_weapon.gd).
+var _ground_weapons := {}
+var _next_weapon_id := 1
 
 ## Mode for the next load of the scene ("Recommencer" keeps the mode, without the start screen).
 static var _next_mode := ""
 ## Map of the last game: kept when the scene is loaded again.
-static var _last_map := LevelScript.DEFAULT_MAP
+static var _last_map := ""
 
 
 func _ready() -> void:
@@ -144,7 +169,9 @@ func _ready() -> void:
 	if Net.online:
 		map = Net.lobby_map
 	if not LevelScript.MAPS.has(map):
-		map = _last_map
+		map = _last_map if _last_map != "" else Settings.last_map
+	if not LevelScript.MAPS.has(map):
+		map = LevelScript.DEFAULT_MAP
 	_build_level()
 	_spawn_hud()
 	_spawn_player()
@@ -162,7 +189,12 @@ func _ready() -> void:
 	_pause_menu.mode_change_requested.connect(_change_mode)
 	_pause_menu.quit_requested.connect(_quit)
 	_pause_menu.leave_requested.connect(Net.leave)
+	_pause_menu.toggled.connect(_on_pause_toggled)
 	add_child(_pause_menu)
+	_shop = ShopScript.new()
+	_shop.player = _player
+	_shop.bought.connect(Net.buy)
+	add_child(_shop)  # after the pause menu: Escape closes the shop first
 	Net.player_left.connect(_on_player_left)
 	Net.lobby_changed.connect(_on_lobby_changed)
 	if Net.online or Net.farewell != "":
@@ -170,50 +202,62 @@ func _ready() -> void:
 		if Net.in_match:
 			_begin(Net.lobby_mode)
 		else:
-			_show_menu_view()
-			_show_net_menu()
+			_show_menu()
 		return
 	if mode == "" and _next_mode != "":
 		mode = _next_mode
 	_next_mode = ""
 	if mode == "":
-		_show_mode_menu()
+		_show_menu()
 	else:
 		_begin(mode)
 
 
-## Start screen: the arena seen from above, slowly turning, behind the choice of mode.
-func _show_mode_menu() -> void:
-	_show_menu_view()
-	_menu = ModeMenuScript.new()
-	_menu.map = map
-	_menu.map_chosen.connect(_change_map)
-	_menu.chosen.connect(_begin)
-	_menu.quit_requested.connect(_quit)
-	_menu.network_requested.connect(_show_net_menu)
-	add_child(_menu)
-
-
-func _show_menu_view() -> void:
+## Start screen (or lobby), beside the arena seen from above.
+func _show_menu() -> void:
 	_phase = Phase.MENU
 	_hud.visible = false
 	_player.frozen = true
 	_player.set_process_unhandled_input(false)
 	_pause_menu.enabled = false
 	_spectator.current = true
-
-
-## Network screen, in place of the start screen: find or create a game, then
-## the lobby until the match starts.
-func _show_net_menu() -> void:
-	if _menu:
-		_menu.queue_free()
-	_menu = NetMenuScript.new()
+	_light_as_model(true)
+	_menu = MainMenuScript.new()
 	_menu.map = map
-	_menu.back_requested.connect(func() -> void:
-		_menu.queue_free()
-		_show_mode_menu())
+	_menu.level = _level
+	_menu.map_chosen.connect(_change_map)
+	_menu.chosen.connect(_begin)
+	_menu.quit_requested.connect(_quit)
 	add_child(_menu)
+
+
+## Behind the menu the arena looks like a model on a table: seen from far
+## away, without haze, with shadows everywhere.
+func _light_as_model(on: bool) -> void:
+	_environment.fog_enabled = not on
+	_environment.background_mode = Environment.BG_COLOR if on else Environment.BG_SKY
+	_environment.background_color = MainMenuScript.Kit.TABLE
+	_sun.directional_shadow_max_distance = 500.0 if on else SHADOW_DISTANCE
+	_spectator.fov = MENU_FOV if on else 80.0
+	_spectator.h_offset = 0.0
+
+
+## Seen from the south like on the minimap, swaying a little, and centred in
+## the part of the screen that the menu leaves free.
+func _frame_arena() -> void:
+	var world: Vector2 = _level.world_size()
+	var distance := maxf(world.x, world.y) * 2.95
+	var angle := 0.35 * sin(_menu_time * 0.16)
+	var height := 0.88  # radians above the horizon
+	_spectator.global_position = Vector3(sin(angle) * cos(height), sin(height), cos(angle) * cos(height)) * distance
+	_spectator.look_at(Vector3(0, 0, 0))
+	var metres_per_pixel := 2.0 * tan(deg_to_rad(MENU_FOV) / 2.0) * distance / get_viewport().get_visible_rect().size.y
+	_spectator.h_offset = -MainMenuScript.WIDTH / 2.0 * metres_per_pixel
+
+
+func _on_pause_toggled(open: bool) -> void:
+	_hud.visible = not open
+	_pause_menu.match_info = {"mode": mode, "map": map, "score": _score, "kills": _kills}
 
 
 ## Everyone in the lobby sees the map picked by the host.
@@ -243,6 +287,7 @@ func _change_map(map_id: String) -> void:
 	map = map_id
 	_build_level()
 	_minimap.level = _level
+	_menu.level = _level
 	_player.position = _level.player_start + Vector3(0, 0.1, 0)
 
 
@@ -253,6 +298,7 @@ func _begin(chosen_mode: String) -> void:
 	if _menu:
 		_menu.queue_free()
 		_menu = null
+		_light_as_model(false)
 	_hud.visible = true
 	_player.set_process_unhandled_input(true)
 	_pause_menu.enabled = true
@@ -282,12 +328,8 @@ func _process(delta: float) -> void:
 	_timer -= delta
 	match _phase:
 		Phase.MENU:
-			_menu_angle += delta * 0.06
-			# From high enough to see the whole map, whatever its size.
-			var world: Vector2 = _level.world_size()
-			var reach := maxf(world.x, world.y)
-			_spectator.global_position = Vector3(cos(_menu_angle) * reach * 0.44, reach * 0.65, sin(_menu_angle) * reach * 0.44)
-			_spectator.look_at(Vector3(0, -4, 0))
+			_menu_time += delta
+			_frame_arena()
 			return
 		Phase.FREEZE:
 			var left := ceili(_timer)
@@ -329,15 +371,21 @@ func _process(delta: float) -> void:
 	elif not _flags.is_empty():
 		_update_flag_hud()
 	_update_spectator()
+	var eyes := get_viewport().get_camera_3d()
+	_hud.set_smoke(Smoke.thickness_at(get_tree(), eyes.global_position) if eyes else 0.0)
+	_update_shop(delta)
+	_show_weapon_hint()
 
 
 ## Bomb mode: holding fire with the bomb in hand in a site plants it (the use
 ## key too, which takes it in hand); holding the use key next to the planted
 ## bomb defuses it. No moving or shooting meanwhile.
 func _physics_process(delta: float) -> void:
-	_player.in_menu = Net.online and _pause_menu.is_open()
+	_player.in_menu = (Net.online and _pause_menu.is_open()) or _shop.is_open()
 	if Net.online and _phase != Phase.MENU:
 		_synchronize(delta)
+	if Net.is_authority() and _phase == Phase.LIVE:
+		_take_touched_weapons()
 	_using = false
 	if _bomb == null:
 		return
@@ -362,6 +410,14 @@ func _physics_process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("buy") and _can_buy() and not _pause_menu.is_open():
+		get_viewport().set_input_as_handled()
+		_shop.open()
+		return
+	if event.is_action_pressed("use"):
+		var found := _weapon_in_reach()
+		if found:
+			Net.pick_up(found.id)
 	# Dead: a click switches to the next living ally.
 	if _spectator.current and event.is_action_pressed("fire"):
 		_spectate_next()
@@ -405,9 +461,15 @@ func _entry(slot: int, peer: int, job: int, where: Vector3, yaw: float) -> Dicti
 	var soldier_name: String = SOLDIER_NAMES[team] % (job + 1)
 	if peer != 0:
 		soldier_name = Net.players[peer].name if Net.online else "Toi"
-	var roll := randf()
+	var purse := _purse_of(peer, team, job)
+	if peer == 0:
+		Economy.shop_for_soldier(purse, _defends(team))
+	var fresh: bool = purse.fresh
+	purse.fresh = false
+	purse.until = Net.now() + Economy.BUY_TIME + (0.0 if _phase == Phase.LIVE else freeze_time)
 	return {"slot": slot, "team": team, "peer": peer, "job": job, "name": soldier_name, "at": where + Vector3(0, 0.1, 0),
-		"yaw": yaw, "life": _life, "weapon": "smg" if roll < 0.6 else ("sniper" if roll < 0.8 else "pistol")}
+		"yaw": yaw, "life": _life, "weapon": purse.main if purse.main != "" else purse.side,
+		"fresh": fresh, "money": purse.money, "armor": purse.armor, "helmet": purse.helmet, "kit": purse.kit}
 
 
 func net_round_started(info: Dictionary) -> void:
@@ -420,8 +482,12 @@ func net_round_started(info: Dictionary) -> void:
 		node.queue_free()
 	for node in get_tree().get_nodes_in_group("corpses"):
 		node.queue_free()
-	for node in get_tree().get_nodes_in_group("projectiles"):
-		node.queue_free()
+	for group: String in ["projectiles", "grenades", "smokes"]:
+		for node in get_tree().get_nodes_in_group(group):
+			node.queue_free()
+	for id: int in _ground_weapons:
+		_ground_weapons[id].queue_free()
+	_ground_weapons.clear()
 	_spectated = null
 	_spectator.current = false
 	_hud.set_spectating("")
@@ -474,7 +540,13 @@ func _spawn_body(entry: Dictionary) -> void:
 	var color := BLUE_COLOR if entry.team == 0 else RED_COLOR
 	if entry.slot == _my_slot:
 		_player.take_place(entry.slot, entry.team, entry.name, color)
-		_player.reset_for_round(entry.at, entry.yaw)
+		_player.reset_for_round(entry.at, entry.yaw, entry.fresh)
+		_player.set_gear(entry.armor, entry.helmet, entry.kit)
+		if Net.is_authority():
+			_player.purse = _purse(entry.slot)
+		_hud.blind(0.0)
+		_show_money(entry.money)
+		_buy_left = Economy.BUY_TIME + (freeze_time if _phase == Phase.FREEZE else 0.0)
 		_player.collision_layer = 1
 		_last_health = _player.health
 		_bodies[entry.slot] = _player
@@ -483,6 +555,7 @@ func _spawn_body(entry: Dictionary) -> void:
 	if entry.peer == 0 and Net.is_authority():
 		body = SoldierScript.new()
 		body.weapon = entry.weapon
+		body.purse = _purse_of(0, entry.team, entry.job)
 		body.level = _level
 		if not _flags.is_empty():
 			body.own_flag = _flags[entry.team]
@@ -492,6 +565,8 @@ func _spawn_body(entry: Dictionary) -> void:
 		body.peer = entry.peer
 		body.human = entry.peer != 0
 		body.life = entry.life
+		if Net.is_authority():
+			body.purse = _purse(entry.slot)
 		if entry.peer == 0:
 			body.current = entry.weapon
 	body.slot = entry.slot
@@ -558,6 +633,11 @@ func _round_goal() -> String:
 	return swap + "Défense : protégez les sites A et B"
 
 
+## Bomb mode: whether this team keeps the sites this round.
+func _defends(team: int) -> bool:
+	return _bomb != null and team != _attackers()
+
+
 ## Bomb mode: the team that attacks this round (the blue team first, then the red one).
 func _attackers() -> int:
 	return 0 if _round <= HALF_ROUNDS else 1
@@ -608,6 +688,16 @@ func _alive(team: int) -> Array[Node3D]:
 
 ## Host: someone died. Everyone is told, then what they carried falls.
 func _on_combatant_died(victim: Node3D, attacker: Node3D, headshot: bool) -> void:
+	var lost: String = _purse(victim.slot).main
+	if lost != "":
+		# Beside the body, which falls away from the shot.
+		var aside := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+		if is_instance_valid(attacker) and attacker != victim:
+			aside = (victim.global_position - attacker.global_position).cross(Vector3.UP)
+		_drop_weapon(victim, lost, _main_ammo(victim), aside)
+	Economy.lose_gear(_purse(victim.slot))
+	if is_instance_valid(attacker) and attacker != victim:
+		_pay(attacker.slot, Economy.KILL if attacker.team != victim.team else Economy.TEAMKILL)
 	Net.tell("died", [victim.slot, attacker.slot if is_instance_valid(attacker) else -1, headshot])
 	for flag in _flags:
 		if flag.carrier == victim:
@@ -758,6 +848,9 @@ func _end_round(winner: int, reason: String, who := -1) -> void:
 	if winner >= 0:
 		_score[winner] += 1
 	Net.tell("round_ended", [winner, reason, who, _score])
+	if who >= 0:
+		_pay(who, Economy.OBJECTIVE)
+	_pay_round(winner)
 
 
 func net_round_ended(winner: int, reason: String, who: int, score: Array) -> void:
@@ -901,7 +994,8 @@ func _spawn_bomb() -> void:
 	_bomb.dropped.connect(func(_node: Node3D, carrier_slot: int) -> void:
 		Net.tell("bomb_dropped", [carrier_slot, _bomb.spot]))
 	_bomb.planted.connect(func(_node: Node3D, by: Node3D, site: int) -> void:
-		Net.tell("bomb_planted", [by.slot, site, _bomb.spot]))
+		Net.tell("bomb_planted", [by.slot, site, _bomb.spot])
+		_pay(by.slot, Economy.OBJECTIVE))
 	_bomb.defused.connect(_on_bomb_defused)
 	_bomb.exploded.connect(_on_bomb_exploded)
 	add_child(_bomb)
@@ -1017,7 +1111,7 @@ func _update_bomb_hud() -> void:
 		elif _bomb.state == BombScript.State.CARRIED and _bomb.carrier == _player:
 			strip = "Pose la bombe sur le site A ou B"
 		elif _bomb.can_defuse(_player):
-			strip = "Maintiens E pour désamorcer la bombe"
+			strip = "Maintiens E pour désamorcer la bombe (%d s)" % (BombScript.KIT_TIME if _player.kit else BombScript.DEFUSE_TIME)
 	_hud.set_carrying(strip, "bomb", bar)
 	if _phase != Phase.MENU:
 		_hud.set_alive(_alive(0).size(), _alive(1).size())
@@ -1031,12 +1125,14 @@ func _mark_seen_by_player(delta: float) -> void:
 		return
 	_sight_check = 0.2
 	var camera: Camera3D = _player.camera
+	if _hud.is_blind():
+		return
 	var eye := camera.global_position
 	var now := Time.get_ticks_msec() / 1000.0
 	_seen = 0
 	for enemy in _alive(1 - _player.team):
 		var point: Vector3 = enemy.aim_point()
-		if camera.is_position_behind(point) or eye.distance_to(point) > 60.0:
+		if camera.is_position_behind(point) or eye.distance_to(point) > 60.0 or Smoke.blocks(get_tree(), eye, point):
 			continue
 		var query := PhysicsRayQueryParameters3D.create(eye, point)
 		query.exclude = _player.teammate_rids
@@ -1044,6 +1140,266 @@ func _mark_seen_by_player(delta: float) -> void:
 		if hit.is_empty() or hit.collider == enemy:
 			enemy.spotted_until = now + 1.5
 			_seen |= 1 << enemy.slot
+
+
+# --- Money --------------------------------------------------------------------
+
+## Host: the purse of a player (by peer) or of an AI soldier (peer 0).
+func _purse_of(peer: int, team: int, job: int) -> Dictionary:
+	var key: Variant = peer if peer != 0 else "%d/%d" % [team, job]
+	if not _purses.has(key):
+		_purses[key] = Economy.new_purse()
+	return _purses[key]
+
+
+func _purse(slot: int) -> Dictionary:
+	return _purse_of(_roster[slot].peer, _roster[slot].team, _roster[slot].job)
+
+
+## Host: money earned (or lost).
+func _pay(slot: int, amount: int) -> void:
+	var purse := _purse(slot)
+	Economy.earn(purse, amount)
+	if _roster[slot].peer != 0:
+		Net.tell("money", [slot, purse.money])
+
+
+## Host: what the round brings to each team. A lost round brings more after
+## each other lost in a row; a draw counts as lost, without adding to them.
+func _pay_round(winner: int) -> void:
+	for team in 2:
+		var amount := Economy.WIN
+		if team == winner:
+			_losses[team] = 0
+			if _bomb and _bomb.state == BombScript.State.EXPLODED:
+				amount = Economy.WIN_EXPLOSION
+		else:
+			if winner >= 0:
+				_losses[team] += 1
+			amount = Economy.loss_reward(_losses[team])
+			if _bomb and team == _bomb.attackers \
+					and _bomb.state in [BombScript.State.PLANTED, BombScript.State.DEFUSED, BombScript.State.EXPLODED]:
+				amount += Economy.PLANTED
+		for slot: int in _roster:
+			if _roster[slot].team == team:
+				_pay(slot, amount)
+
+
+func net_money(slot: int, money: int) -> void:
+	if slot == _my_slot:
+		_show_money(money)
+
+
+func _show_money(money: int) -> void:
+	_money = money
+	_hud.set_money(money)
+	_shop.money = money
+
+
+## Close enough to where the team starts to buy.
+func _in_buy_zone(team: int, where: Vector3, margin := 0.0) -> bool:
+	var south := team == (0 if _bomb == null else _attackers())
+	for point: Vector3 in (_level.south_spawns if south else _level.north_spawns):
+		if point.distance_to(where) < Economy.BUY_DISTANCE + margin:
+			return true
+	return false
+
+
+func _can_buy() -> bool:
+	return (_phase == Phase.FREEZE or _phase == Phase.LIVE) and _my_slot >= 0 and _buy_left > 0.0 \
+		and _player.is_alive() and not _player.busy and _in_buy_zone(_player.team, _player.global_position)
+
+
+func _update_shop(delta: float) -> void:
+	_buy_left = maxf(_buy_left - delta, 0.0)
+	var allowed := _can_buy()
+	_shop.no_kit = "" if _defends(_player.team) else ("Réservé aux défenseurs" if _bomb else "Seulement en mode Bombe")
+	_shop.seconds_left = ceili(_buy_left)
+	if _shop.is_open() and not allowed:
+		_shop.close()
+	_hud.set_shop_hint("%s : acheter, %d s" % [_shop.key_hint(), ceili(_buy_left)] if allowed else "")
+
+
+## Host: a player (this one included) wants to buy something.
+func net_client_buy(peer: int, item: String) -> void:
+	if _phase != Phase.FREEZE and _phase != Phase.LIVE:
+		return
+	for slot: int in _roster:
+		if _roster[slot].peer != peer:
+			continue
+		var body: Variant = _bodies.get(slot)
+		var purse := _purse(slot)
+		# A little more time and room than the player's own game gives.
+		if not is_instance_valid(body) or not body.is_alive() or Net.now() > purse.until + 1.0 \
+				or not _in_buy_zone(body.team, body.global_position, 1.5):
+			return
+		if item == "kit" and not _defends(body.team):
+			return
+		var old: String = purse.main
+		var left := _main_ammo(body)
+		if Economy.buy(purse, item):
+			if purse.main != old:
+				if old != "":
+					_drop_weapon(body, old, left, -body.global_basis.z)
+				if body != _player:
+					body.main_ammo = _full_ammo(item)
+			Net.tell("bought", [slot, item, purse.money])
+		return
+
+
+func net_bought(slot: int, item: String, money: int) -> void:
+	if slot != _my_slot:
+		return
+	_show_money(money)
+	if _player.is_alive():
+		_player.receive(item)
+	Sfx.play("buy")
+	_shop.refresh()
+
+
+# --- Weapons on the ground ----------------------------------------------------
+
+func _full_ammo(kind: String) -> Vector2i:
+	return Vector2i(PlayerScript.WEAPONS[kind].magazine, PlayerScript.WEAPONS[kind].start)
+
+
+## Host: magazine and reserve of someone's main weapon.
+func _main_ammo(body: Node3D) -> Vector2i:
+	var kind: String = _purse(body.slot).main
+	if kind == "":
+		return Vector2i.ZERO
+	if body == _player:
+		return _player.main_ammo()
+	if not body.human:
+		return Vector2i(body.magazine_left(), PlayerScript.WEAPONS[kind].start)
+	return body.main_ammo.clamp(Vector2i.ZERO, Vector2i(PlayerScript.WEAPONS[kind].magazine, PlayerScript.WEAPONS[kind].max))
+
+
+## Host: this main weapon falls beside `body`, on the side of `aside`, short
+## of any wall.
+func _drop_weapon(body: Node3D, kind: String, left: Vector2i, aside: Vector3) -> void:
+	var chest := body.global_position + Vector3(0, 1.1, 0)
+	aside.y = 0.0
+	aside = aside.normalized() if aside.length() > 0.01 else Vector3.RIGHT
+	var exclude: Array[RID] = []
+	for other: Node3D in get_tree().get_nodes_in_group("combatants"):
+		exclude.append(other.get_rid())
+	for crate: RigidBody3D in _crates:
+		exclude.append(crate.get_rid())  # it could move from under the weapon
+	var space := get_world_3d().direct_space_state
+	var out := PhysicsRayQueryParameters3D.create(chest, chest + aside * 1.3)
+	out.exclude = exclude
+	var wall := space.intersect_ray(out)
+	var over := chest + aside * (clampf(chest.distance_to(wall.position) - 0.5, 0.0, 0.8) if wall else 0.8)
+	var down := PhysicsRayQueryParameters3D.create(over, over + Vector3.DOWN * 30.0)
+	down.exclude = exclude
+	var ground := space.intersect_ray(down)
+	Net.tell("weapon_dropped", [_next_weapon_id, kind, left, ground.position if ground else body.global_position, chest, randf() * TAU])
+	_next_weapon_id += 1
+
+
+func net_weapon_dropped(id: int, kind: String, left: Vector2i, spot: Vector3, from: Vector3, yaw: float) -> void:
+	var lying: Node3D = GroundWeapon.new()
+	lying.id = id
+	lying.kind = kind
+	lying.ammo = left.x
+	lying.reserve = left.y
+	lying.spot = spot
+	lying.from = from
+	lying.yaw = yaw
+	add_child(lying)
+	_ground_weapons[id] = lying
+	if _ground_weapons.size() > MAX_GROUND_WEAPONS:
+		_remove_ground_weapon(_ground_weapons.keys()[0])
+
+
+func _remove_ground_weapon(id: int) -> void:
+	_ground_weapons[id].queue_free()
+	_ground_weapons.erase(id)
+
+
+## Host: whoever has no main weapon takes the one they walk over.
+func _take_touched_weapons() -> void:
+	for id: int in _ground_weapons.keys():
+		var lying: Node3D = _ground_weapons[id]
+		if lying.age < GroundWeapon.SETTLE:
+			continue
+		for slot: int in _bodies:
+			var body: Variant = _bodies[slot]
+			if is_instance_valid(body) and body.is_alive() and _purse(slot).main == "" \
+					and lying.within(body.global_position, GroundWeapon.TOUCH):
+				_give_ground_weapon(lying, slot)
+				break
+
+
+## Host: out of the ground, into the hands of `slot`.
+func _give_ground_weapon(lying: Node3D, slot: int) -> void:
+	_purse(slot).main = lying.kind
+	Net.tell("weapon_taken", [lying.id, slot, lying.kind, Vector2i(lying.ammo, lying.reserve)])
+
+
+func net_weapon_taken(id: int, slot: int, kind: String, left: Vector2i) -> void:
+	if _ground_weapons.has(id):
+		_remove_ground_weapon(id)
+	var body: Variant = _bodies.get(slot)
+	if not is_instance_valid(body) or not body.is_alive():
+		return
+	if body == _player:
+		_player.take_weapon(kind, left.x, left.y)
+	else:
+		Sfx.play_at("switch", body.global_position)
+		if not Net.is_authority():
+			return
+		if body.human:
+			body.main_ammo = left
+		else:
+			body.take_weapon(kind, left.x)
+
+
+## The nearest weapon you could swap yours with: another kind, or the same
+## with more ammunition.
+func _weapon_in_reach() -> Node3D:
+	if not (_phase == Phase.LIVE or _phase == Phase.FREEZE) or not _player.is_alive() or _player.busy \
+			or _player.in_menu or _player.main_weapon == "":
+		return null
+	if _bomb and (_bomb.can_plant(_player) or _bomb.can_defuse(_player)):
+		return null  # the same key does that
+	var best: Node3D = null
+	var mine: Vector2i = _player.main_ammo()
+	for id: int in _ground_weapons:
+		var lying: Node3D = _ground_weapons[id]
+		if not lying.within(_player.global_position, GroundWeapon.REACH) \
+				or (lying.kind == _player.main_weapon and lying.ammo + lying.reserve <= mine.x + mine.y):
+			continue
+		if best == null or lying.spot.distance_to(_player.global_position) < best.spot.distance_to(_player.global_position):
+			best = lying
+	return best
+
+
+func _show_weapon_hint() -> void:
+	var found := _weapon_in_reach()
+	if found and _hud.is_strip_free():
+		_hud.set_carrying("%s : prendre %s (%d balles)" % [_shop.use_hint(),
+			PlayerScript.WEAPONS[found.kind].the, found.ammo + found.reserve], "")
+
+
+## Host: a player swaps their main weapon with one on the ground.
+func net_client_pick_up(peer: int, id: int) -> void:
+	if not (_phase == Phase.LIVE or _phase == Phase.FREEZE) or not _ground_weapons.has(id):
+		return
+	var lying: Node3D = _ground_weapons[id]
+	for slot: int in _roster:
+		if _roster[slot].peer != peer:
+			continue
+		var body: Variant = _bodies.get(slot)
+		if not is_instance_valid(body) or not body.is_alive() or not lying.within(body.global_position, GroundWeapon.REACH + 1.0):
+			return
+		var old: String = _purse(slot).main
+		var left := _main_ammo(body)
+		_give_ground_weapon(lying, slot)
+		if old != "":
+			_drop_weapon(body, old, left, -body.global_basis.z)
+		return
 
 
 # --- Network ------------------------------------------------------------------
@@ -1073,7 +1429,7 @@ func _synchronize(delta: float) -> void:
 		if _frame % SEND_EVERY == 0 and _my_slot >= 0 and _player.is_alive():
 			var flags := (PuppetScript.CROUCHED if _player.crouched else 0) | (PuppetScript.USING if _using else 0)
 			Net.send_state(_roster[_my_slot].life, _player.global_position, _player.rotation.y, _player.camera.rotation.x,
-				flags, PlayerScript.ORDER.find(_player.current), _seen)
+				flags, PlayerScript.ORDER.find(_player.current), _seen, _player.main_ammo())
 		return
 	if _frame % SEND_EVERY == 0:
 		_send_snapshot()
@@ -1108,7 +1464,8 @@ func _send_snapshot() -> void:
 	for grenade: Node3D in get_tree().get_nodes_in_group("grenades"):
 		if not grenade.is_queued_for_deletion():
 			# Ids small enough to be exact in 32 bits.
-			grenades.append_array([grenade.get_instance_id() % 1000003, grenade.global_position.x, grenade.global_position.y, grenade.global_position.z])
+			grenades.append_array([grenade.get_instance_id() % 1000003, grenade.global_position.x, grenade.global_position.y, grenade.global_position.z,
+				Economy.THROWN.keys().find(grenade.kind)])
 	Net.send_snapshot(PackedFloat32Array([_round, _phase, _timer, worker, progress, fuse]), bodies, grenades)
 
 
@@ -1137,12 +1494,12 @@ func net_snapshot(time: float, header: PackedFloat32Array, bodies: PackedFloat32
 		body.follow(time, Vector3(bodies[i + 1], bodies[i + 2], bodies[i + 3]), bodies[i + 4], bodies[i + 5], flags, int(bodies[i + 7]))
 		body.health = maxi(int(bodies[i + 8]), 1)  # dying is an event of its own
 	var flying := {}
-	for i in range(0, grenades.size() - 3, 4):
+	for i in range(0, grenades.size() - 4, 5):
 		var id := int(grenades[i])
 		var at := Vector3(grenades[i + 1], grenades[i + 2], grenades[i + 3])
 		flying[id] = true
 		if not _shown_grenades.has(id):
-			var shown := Models.build_grenade()
+			var shown := Models.build_grenade(Economy.THROWN.keys()[clampi(int(grenades[i + 4]), 0, 2)])
 			add_child(shown)
 			shown.global_position = at
 			_shown_grenades[id] = shown
@@ -1178,10 +1535,11 @@ func net_crates(moved: Array) -> void:
 
 
 ## Host: what a client does.
-func net_state(peer: int, time: float, life: int, at: Vector3, yaw: float, pitch: float, flags: int, weapon: int, seen: int) -> void:
+func net_state(peer: int, time: float, life: int, at: Vector3, yaw: float, pitch: float, flags: int, weapon: int, seen: int, main_ammo: Vector2i) -> void:
 	var body := _puppet_of(peer)
 	if body == null or body.life != life:
 		return
+	body.main_ammo = main_ammo
 	body.follow(time, at, yaw, pitch, flags, weapon)
 	var until := Net.now() + 0.3
 	for slot: int in _bodies:
@@ -1191,19 +1549,25 @@ func net_state(peer: int, time: float, life: int, at: Vector3, yaw: float, pitch
 
 func net_client_shot(peer: int, weapon: int, from: Vector3, velocity: Vector3) -> void:
 	var body := _puppet_of(peer)
+	var thrown: bool = weapon >= 0 and weapon < PlayerScript.ORDER.size() and Economy.THROWN.has(PlayerScript.ORDER[weapon])
+	if body and thrown:
+		# Gone from their hands, even if it comes too late to count.
+		var counted: String = Economy.THROWN[PlayerScript.ORDER[weapon]]
+		if body.purse[counted] <= 0:
+			return
+		body.purse[counted] -= 1
 	if body == null or _phase != Phase.LIVE or weapon < 0 or weapon >= PlayerScript.ORDER.size() \
 			or velocity.length() > 400.0 or from.distance_to(body.global_position) > 5.0:
 		return
 	var kind: String = PlayerScript.ORDER[weapon]
-	if kind == "grenade":
-		if body.grenades <= 0:
-			return
-		body.grenades -= 1
-		GrenadeScript.throw(body, from, velocity.limit_length(PlayerScript.THROW_SPEED + 10.0))
+	if thrown:
+		GrenadeScript.throw(body, from, velocity.limit_length(PlayerScript.THROW_SPEED + 10.0), kind)
+	elif (Economy.is_main(kind) and _purse(body.slot).main != kind) or (Economy.is_side(kind) and _purse(body.slot).side != kind):
+		return
 	elif PlayerScript.WEAPONS[kind].has("damage"):
-		# Each shot can be followed by one hit (see net_client_hit).
+		# Each shot (or pellet) can be followed by one hit (see net_client_hit).
 		var damage: int = PlayerScript.WEAPONS[kind].damage
-		body.shots[damage] = body.shots.get(damage, 0) + 1
+		body.shots[damage] = body.shots.get(damage, 0) + int(PlayerScript.WEAPONS[kind].get("pellets", 1))
 	net_shot(body.slot, weapon, from, velocity)
 	Net.send_shot(body.slot, weapon, from, velocity, peer)
 
@@ -1214,10 +1578,15 @@ func net_client_hit(peer: int, slot: int, damage: int, headshot: bool, direction
 	if attacker == null or body == null or body == attacker or not body.is_alive() or attacker.shots.get(damage, 0) <= 0:
 		return
 	attacker.shots[damage] -= 1
+	# No two weapons do the same damage: this tells which one it was.
+	var pierce := 0.5
+	for kind: String in PlayerScript.WEAPONS:
+		if PlayerScript.WEAPONS[kind].get("damage", 0) == damage:
+			pierce = PlayerScript.WEAPONS[kind].pierce
 	if body == _player:
-		_player.take_damage(damage, attacker, headshot)
+		_player.take_damage(damage, attacker, headshot, pierce)
 	else:
-		body.take_damage(damage, headshot, direction, attacker)
+		body.take_damage(damage, headshot, direction, attacker, pierce)
 
 
 ## Someone on another machine shoots: seen and heard here, without harm.
@@ -1231,18 +1600,15 @@ func net_shot(slot: int, weapon: int, from: Vector3, velocity: Vector3) -> void:
 			body.show_throw()
 		Sfx.play_at("knife_swing", from)
 		return
-	var projectile: Node3D = ProjectileScript.new()
-	projectile.harmless = true
-	projectile.shooter = body
-	projectile.gravity_scale = stats.gravity if body.human else 0.0
-	projectile.velocity = velocity
-	add_child(projectile)
-	projectile.global_position = from
+	if velocity.length() < 1.0:
+		return
+	ProjectileScript.shoot(body, stats, from, velocity, true)
 	Sfx.play_at(stats.sound, from)
 
 
-func net_health(health: int) -> void:
+func net_health(health: int, armor: int) -> void:
 	if health > 0:
+		_player.set_gear(armor, _player.helmet, _player.kit)
 		_player.set_health(health)
 
 
@@ -1253,6 +1619,30 @@ func net_hit_marker(headshot: bool, killed: bool) -> void:
 func net_grenade_exploded(at: Vector3) -> void:
 	Sfx.play_at("explosion", at, 1.35)
 	Explosion.fireball(self, at + Vector3(0, 0.3, 0), 0.5)
+
+
+## A flash went off: dazzles the opponents of `team`, and whoever threw it.
+func net_flash_popped(at: Vector3, team: int, slot: int) -> void:
+	Sfx.play_at("flash", at)
+	Explosion.glint(self, at)
+	if _player.is_alive() and (_player.team != team or slot == _my_slot):
+		var glare := GrenadeScript.glare(get_tree(), at, _player.camera.global_position, -_player.camera.global_basis.z)
+		if glare > 0.05:
+			_hud.blind(glare)
+			if glare > 0.35:
+				Sfx.play("ringing")
+	if not Net.is_authority():
+		return
+	for soldier: Node3D in get_tree().get_nodes_in_group("soldiers"):
+		if soldier.has_method("blind") and soldier.team != team:
+			var glare := GrenadeScript.glare(get_tree(), at, soldier.head_point(), -soldier.global_basis.z)
+			if glare > 0.15:
+				soldier.blind(glare * 3.2)
+
+
+func net_smoke_popped(at: Vector3) -> void:
+	Sfx.play_at("smoke", at)
+	Smoke.spread(self, at)
 
 
 ## Host: a player is gone. Their body falls; an AI soldier takes their place
@@ -1324,6 +1714,7 @@ func _setup_input() -> void:
 	_add_action("look_down", [_joy_axis(JOY_AXIS_RIGHT_Y, 1.0)])
 	_add_action("jump", [_key(KEY_SPACE), _joy_button(JOY_BUTTON_A)])
 	_add_action("crouch", [_key(KEY_CTRL), _key(KEY_C), _joy_button(JOY_BUTTON_LEFT_STICK)])
+	_add_action("walk", [_key(KEY_SHIFT)])
 	_add_action("pause", [_key(KEY_ESCAPE), _joy_button(JOY_BUTTON_START)])
 	_add_action("toggle_fullscreen", [_key(KEY_F11)])
 	_add_action("reload", [_key(KEY_R), _joy_button(JOY_BUTTON_X)])
@@ -1337,8 +1728,14 @@ func _setup_input() -> void:
 	_add_action("weapon_4", [_key(KEY_4), _key(KEY_KP_4)])
 	_add_action("weapon_5", [_key(KEY_5), _key(KEY_KP_5), _key(KEY_G), _joy_button(JOY_BUTTON_LEFT_SHOULDER)])
 	_add_action("weapon_6", [_key(KEY_6), _key(KEY_KP_6)])
+	_add_action("buy", [_key(KEY_B), _joy_button(JOY_BUTTON_DPAD_UP)])
 	_add_action("weapon_next", [_mouse_button(MOUSE_BUTTON_WHEEL_DOWN), _joy_button(JOY_BUTTON_Y)])
 	_add_action("weapon_prev", [_mouse_button(MOUSE_BUTTON_WHEEL_UP)])
+	# Godot gives the menus no gamepad button to confirm or go back.
+	for pair: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var event := _joy_button(pair[1])
+		if not InputMap.action_has_event(pair[0], event):
+			InputMap.action_add_event(pair[0], event)
 
 
 func _add_action(action: StringName, events: Array) -> void:
@@ -1423,16 +1820,18 @@ func _setup_environment() -> void:
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
+	_environment = env
 
 	# Warm low sun: long, soft-edged shadows.
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.rotation_degrees = Vector3(-38.0, 35.0, 0.0)
 	sun.light_color = Color(1.0, 0.9, 0.76)
 	sun.light_energy = 1.5
 	sun.light_angular_distance = 0.8
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.2
-	sun.directional_shadow_max_distance = 100.0
+	sun.directional_shadow_max_distance = SHADOW_DISTANCE
 	add_child(sun)
 
 
@@ -1484,11 +1883,14 @@ func _spawn_player() -> void:
 	_player.health_changed.connect(_on_player_health_changed)
 	_player.died.connect(_on_player_died)
 	_player.fired.connect(func(kind: String, from: Vector3, velocity: Vector3) -> void:
+		if Economy.THROWN.has(kind) and Net.is_authority():
+			_purse(_player.slot)[Economy.THROWN[kind]] -= 1
 		Net.send_shot(_player.slot, PlayerScript.ORDER.find(kind), from, velocity))
 	_player.ammo_changed.connect(_hud.set_ammo)
 	_player.hit_landed.connect(_hud.show_hit)
 	_player.weapon_changed.connect(_hud.set_weapon)
 	_player.scope_changed.connect(_hud.set_scoped)
+	_player.gear_changed.connect(_hud.set_gear)
 	add_child(_player)
 	_hud.set_weapon(_player.current)
 	_player.slots_changed.connect(_hud.set_slots)
@@ -1517,6 +1919,7 @@ func _on_player_died() -> void:
 
 ## You died: who did it, and until you are back, you watch your allies.
 func _show_my_death(killer_name: String, killer_team: int, teamkill: bool) -> void:
+	_hud.blind(0.0)
 	_player.collision_layer = 0  # the body no longer stops shots or soldiers
 	if teamkill:
 		_hud.flash_message("Tu es mort", "Tir allié de %s" % killer_name, 2.0, HudScript.TONE_WARNING)

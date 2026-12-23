@@ -6,7 +6,11 @@ extends Control
 @export var color := Color.WHITE
 @export var outline_color := Color(0, 0, 0, 0.85)
 @export var arm_length := 12.0
-@export var gap := 5.0
+@export var gap := 5.0:
+	set(value):
+		if absf(value - gap) > 0.2:
+			gap = value
+			queue_redraw()
 @export var thickness := 3.0
 @export var dot_radius := 2.0
 

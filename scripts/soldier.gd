@@ -9,6 +9,9 @@ signal died(victim: Node3D, attacker: Node3D, headshot: bool)
 
 const Models := preload("res://scripts/models.gd")
 const CorpseScript := preload("res://scripts/corpse.gd")
+const Economy := preload("res://scripts/economy.gd")
+const Smoke := preload("res://scripts/smoke.gd")
+const Footsteps := preload("res://scripts/footsteps.gd")
 const ProjectileScript := preload("res://scripts/projectile.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const GrenadeScript := preload("res://scripts/grenade.gd")
@@ -23,7 +26,8 @@ const FOV_COS := 0.42  # ~130° field of view
 const THINK_INTERVAL := 0.15
 const MEMORY := 6.0  # seconds spent chasing the last place an opponent was seen
 const EYE_HEIGHT := 1.6
-## Grenades: one per life, thrown at opponents 9 to 30 m away (or where one
+const SHOTGUN_RANGE := 22.0
+## Grenades: the ones it bought (see economy.gd), thrown at opponents 9 to 30 m away (or where one
 ## was just seen, behind cover), flight time and arc picked to clear walls.
 const GRENADE_RANGE := Vector2(9.0, 30.0)
 const THROW_TIME := 0.45
@@ -35,6 +39,8 @@ var slot := -1
 var human := false
 var display_name := "Soldat"
 var weapon := "smg"
+## Its money and what it bought (see economy.gd), kept by the game.
+var purse := {"grenades": 0}
 var color := Color(0.85, 0.15, 0.15)
 var level: Node3D
 ## Soldier to stay close to (allies escorting the player), or null.
@@ -74,9 +80,11 @@ var _model: Node3D
 var _material: StandardMaterial3D
 var _muzzle: Marker3D
 var _gun: Node3D
-var _grenades := 1
 var _grenade_wait := randf_range(4.0, 10.0)
 var _throw_left := 0.0
+var _thrown := "grenade"
+## Dazzled by a flash: sees nothing, staggers.
+var _blind_left := 0.0
 var _agent: NavigationAgent3D
 var _target: Node3D
 var _last_seen := Vector3.ZERO
@@ -107,6 +115,10 @@ var _hide := Vector3.INF
 var _watch := Vector3.INF
 var _via := Vector3.INF
 var _round_clock := 0.0
+var _footsteps := Footsteps.new()
+## Footsteps of an opponent: where, and until when to look that way.
+var _heard := Vector3.ZERO
+var _heard_until := -100.0
 
 
 func _ready() -> void:
@@ -191,6 +203,7 @@ func _physics_process(delta: float) -> void:
 	_round_clock += delta
 	_grenade_wait -= delta
 	_throw_left = maxf(_throw_left - delta, 0.0)
+	_blind_left = maxf(_blind_left - delta, 0.0)
 	_think -= delta
 	if _think <= 0.0:
 		_think = THINK_INTERVAL
@@ -205,6 +218,15 @@ func _physics_process(delta: float) -> void:
 
 	# Planting or defusing: no moving, no shooting, until done or an opponent shows up.
 	if bomb != null and _bomb_work(delta):
+		move_and_slide()
+		_animate(delta)
+		_update_stuck(false, delta)
+		return
+
+	if _blind_left > 0.0:
+		var stagger := global_basis.x * _strafe * SPEED * 0.35
+		velocity.x = stagger.x
+		velocity.z = stagger.z
 		move_and_slide()
 		_animate(delta)
 		_update_stuck(false, delta)
@@ -229,11 +251,15 @@ func _physics_process(delta: float) -> void:
 			_last_seen_time = -100.0  # reached it, nobody here
 	else:
 		_update_goal(delta)
-		wants_to_move = _walk_to(_goal, delta, 1.0)
+		var listening := now < _heard_until and not mission
+		wants_to_move = _walk_to(_goal, delta, 1.0, not listening)
+		if listening:
+			_face(_heard)
 		# Lying in wait: eyes on the way the opponents will come.
-		if not wants_to_move and _watch.is_finite():
+		elif not wants_to_move and _watch.is_finite():
 			_face(_watch)
 	move_and_slide()
+	_footsteps.advance(self, get_real_velocity(), is_on_floor(), delta)
 	_animate(delta)
 	_update_stuck(wants_to_move, delta)
 
@@ -247,6 +273,9 @@ func _now() -> float:
 ## Picks the nearest opponent in sight (clear line of sight, in the field of
 ## view or very close).
 func _perceive() -> void:
+	if _blind_left > 0.0:
+		_target = null
+		return
 	var eye := global_position + Vector3(0, EYE_HEIGHT, 0)
 	var forward := -global_basis.z
 	var best: Node3D = null
@@ -280,7 +309,24 @@ func _perceive() -> void:
 		_target = null
 
 
+## A flash went off in sight.
+func blind(seconds: float) -> void:
+	_blind_left = maxf(_blind_left, seconds)
+	_target = null
+	_strafe = [-1.0, 1.0].pick_random()
+
+
+## An opponent runs nearby (see footsteps.gd): turns towards the noise, more or
+## less. Seeing them, and shooting, comes after.
+func hear(from: Vector3) -> void:
+	if _now() > _heard_until - 0.6:
+		_heard = from + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
+	_heard_until = _now() + 1.2
+
+
 func _clear_line(eye: Vector3, other: Node3D) -> bool:
+	if Smoke.blocks(get_tree(), eye, other.aim_point()):
+		return false
 	var query := PhysicsRayQueryParameters3D.create(eye, other.aim_point())
 	query.exclude = [get_rid()] + _teammate_rids
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
@@ -305,6 +351,7 @@ func _face(point: Vector3) -> void:
 func _combat_move(delta: float) -> void:
 	if weapon == "sniper":
 		return
+	var close := weapon == "shotgun"
 	_strafe_time -= delta
 	if _strafe_time <= 0.0:
 		_strafe_time = randf_range(0.7, 1.5)
@@ -313,7 +360,7 @@ func _combat_move(delta: float) -> void:
 	to.y = 0.0
 	var forward := to.normalized()
 	var side := forward.cross(Vector3.UP) * _strafe
-	var approach := 0.6 if to.length() > 22.0 else (-0.3 if to.length() < 5.0 else 0.0)
+	var approach := (1.2 if close else 0.6) if to.length() > (7.0 if close else 22.0) else (-0.3 if to.length() < 5.0 else 0.0)
 	var direction := (side + forward * approach).normalized()
 	velocity.x = direction.x * SPEED * 0.55
 	velocity.z = direction.z * SPEED * 0.55
@@ -722,18 +769,30 @@ func _kneel_and_type(rig: Dictionary) -> void:
 	Models.kneel_and_type(rig, bomb.keypad_point(), global_basis.x, _anim_time)
 
 
-## Every think: throws its grenade at an opponent in sight at a good distance
-## (now and then), or where one was just seen and went out of sight.
+## Every think: throws a grenade at an opponent in sight at a good distance
+## (now and then), or where one was just seen and went out of sight: a flash,
+## to come in after it, or a frag. Smoke hides the way to the
+## objective, or cuts off the one just seen.
 func _consider_grenade() -> void:
-	if _grenades <= 0 or _grenade_wait > 0.0 or carries_bomb() or _planting():
+	if _blind_left > 0.0 or carries_bomb() or _planting():
 		return
+	var kind := "grenade" if purse.grenades > 0 else ""
+	var ready := _grenade_wait <= 0.0
 	var aim := Vector3.INF
-	if is_instance_valid(_target) and _target.is_alive():
-		if randf() < 0.035:
+	var smoked := _smoke_spot() if purse.get("smoke", 0) > 0 and _target == null else Vector3.INF
+	if smoked.is_finite() and _flat_distance(smoked) < GRENADE_RANGE.y and randf() < 0.3:
+		aim = smoked  # no wait: it opens the way
+		kind = "smoke"
+	elif is_instance_valid(_target) and _target.is_alive():
+		if ready and randf() < 0.035:
 			aim = _target.global_position
-	elif _now() - _last_seen_time < 3.0 and randf() < 0.3:
+	elif ready and _now() - _last_seen_time < 3.0 and randf() < 0.3:
 		aim = _last_seen
-	if not aim.is_finite():
+		if purse.get("flash", 0) > 0 and (kind == "" or randf() < 0.6):
+			kind = "flash"
+		if purse.get("smoke", 0) > 0 and (kind == "" or randf() < 0.35):
+			kind = "smoke"  # cuts their line of fire
+	if kind == "" or not aim.is_finite():
 		return
 	var distance := _flat_distance(aim)
 	if distance < GRENADE_RANGE.x or distance > GRENADE_RANGE.y:
@@ -743,13 +802,30 @@ func _consider_grenade() -> void:
 	if not velocity_out.is_finite():
 		_grenade_wait = 2.0
 		return
-	_grenades -= 1
-	_grenade_wait = 8.0
+	purse[Economy.THROWN[kind]] -= 1
+	_grenade_wait = 5.0 if kind != "grenade" else 8.0
 	_throw_left = THROW_TIME
 	_face(aim)
 	Sfx.play_at("knife_swing", from)
-	GrenadeScript.throw(self, from, velocity_out)
-	Net.send_shot(slot, PlayerScript.ORDER.find("grenade"), from, velocity_out)
+	GrenadeScript.throw(self, from, velocity_out, kind)
+	Net.send_shot(slot, PlayerScript.ORDER.find(kind), from, velocity_out)
+
+
+## Where smoke would help: over the site about to be planted on, or over the
+## flag to take. INF if there is no such place, or if it is smoked already.
+func _smoke_spot() -> Vector3:
+	var spot := Vector3.INF
+	if bomb != null:
+		if team == bomb.attackers and bomb.state == BombScript.State.CARRIED:
+			spot = bomb.sites[bomb.target_site]
+	elif enemy_flag != null and role == "attack" and not carries_flag():
+		spot = enemy_flag.home
+	if not spot.is_finite():
+		return spot
+	for other: Node3D in get_tree().get_nodes_in_group("smokes") + get_tree().get_nodes_in_group("grenades"):
+		if other.global_position.distance_to(spot) < 8.0 and other.get("kind") in [null, "smoke"]:
+			return Vector3.INF
+	return spot
 
 
 ## A throw that lands on `to`, over whatever is in the way: tries a low arc
@@ -788,8 +864,10 @@ func _try_fire() -> void:
 	if _ammo <= 0:
 		_reload_left = stats.reload
 		return
+	if weapon == "shotgun" and global_position.distance_to(_target.global_position) > SHOTGUN_RANGE:
+		return  # too far: keeps closing in
 	_ammo -= 1
-	# Rhythm: bursts for the submachine gun, paced shots for the others.
+	# Rhythm: bursts for the submachine gun and the rifles, paced shots for the others.
 	match weapon:
 		"smg":
 			_burst_left -= 1
@@ -798,6 +876,17 @@ func _try_fire() -> void:
 				_fire_cooldown = randf_range(0.35, 0.7)
 			else:
 				_fire_cooldown = stats.interval
+		"ak47", "m4":
+			_burst_left -= 1
+			if _burst_left <= 0:
+				_burst_left = randi_range(2, 4)
+				_fire_cooldown = randf_range(0.55, 0.95)
+			else:
+				_fire_cooldown = stats.interval
+		"shotgun":
+			_fire_cooldown = randf_range(1.0, 1.4)
+		"magnum":
+			_fire_cooldown = randf_range(0.5, 0.85)
 		"sniper":
 			_fire_cooldown = randf_range(1.6, 2.4)
 		_:
@@ -812,6 +901,8 @@ func _try_fire() -> void:
 		error *= 1.5
 	if weapon == "sniper":
 		error *= 0.35
+	if Vector2(velocity.x, velocity.z).length() > 3.0:
+		error *= 1.6  # shooting on the run
 	aim += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized() * error * randf()
 	# Friendly fire is on: hold fire while a teammate is in the line of fire.
 	if _ally_in_line(from, aim):
@@ -819,15 +910,10 @@ func _try_fire() -> void:
 		_fire_cooldown = 0.25
 		return
 
-	var projectile: Node3D = ProjectileScript.new()
-	projectile.shooter = self
-	projectile.damage = stats.damage
-	projectile.gravity_scale = 0.0
-	projectile.velocity = (aim - from).normalized() * stats.speed
-	get_parent().add_child(projectile)
-	projectile.global_position = from
+	var shot: Vector3 = (aim - from).normalized() * stats.speed
+	ProjectileScript.shoot(self, stats, from, shot)
 	Sfx.play_at(stats.sound, from)
-	Net.send_shot(slot, PlayerScript.ORDER.find(weapon), from, projectile.velocity)
+	Net.send_shot(slot, PlayerScript.ORDER.find(weapon), from, shot)
 
 
 ## True if the first body between the muzzle and the aim point is a teammate
@@ -842,7 +928,7 @@ func _ally_in_line(from: Vector3, aim: Vector3) -> bool:
 
 # ----------------------------------------------------------------- damage ----
 
-## Same rule as for the player's targets: a headshot always kills.
+## Same rule as for the player's targets: a headshot kills, unless a helmet stops it.
 func is_headshot(point: Vector3, direction: Vector3) -> bool:
 	return hits_head(_model, global_position, point, direction)
 
@@ -867,10 +953,10 @@ static func hits_head(model: Node3D, feet: Vector3, point: Vector3, direction: V
 
 
 ## Returns true if this hit killed the soldier.
-func take_damage(amount: int, headshot := false, direction := Vector3.ZERO, attacker: Node3D = null) -> bool:
+func take_damage(amount: int, headshot := false, direction := Vector3.ZERO, attacker: Node3D = null, pierce := 0.5) -> bool:
 	if health <= 0:
 		return false
-	health = 0 if headshot else health - amount
+	health -= Economy.hurt(purse, amount, headshot, pierce)
 	_material.albedo_color = Color.WHITE
 	_flash_time = 0.08
 	# Being shot by an opponent: look where it came from.
@@ -886,6 +972,22 @@ func take_damage(amount: int, headshot := false, direction := Vector3.ZERO, atta
 		queue_free()
 		return true
 	return false
+
+
+## Picks up a main weapon from the ground.
+func take_weapon(kind: String, in_magazine: int) -> void:
+	weapon = kind
+	_ammo = in_magazine
+	_reload_left = 0.0
+	_gun.free()
+	_gun = Models.build_held_weapon(kind)
+	_model.get_meta("rig")["Torso"].add_child(_gun)
+	_muzzle = _gun.get_node("Muzzle")
+
+
+## What is in its magazine (its reserve never runs out).
+func magazine_left() -> int:
+	return _ammo
 
 
 func _leave_corpse(direction: Vector3) -> void:

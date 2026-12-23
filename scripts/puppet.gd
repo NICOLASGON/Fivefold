@@ -10,6 +10,8 @@ signal died(victim: Node3D, attacker: Node3D, headshot: bool)
 
 const Models := preload("res://scripts/models.gd")
 const CorpseScript := preload("res://scripts/corpse.gd")
+const Economy := preload("res://scripts/economy.gd")
+const Footsteps := preload("res://scripts/footsteps.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const SoldierScript := preload("res://scripts/soldier.gd")
 
@@ -40,10 +42,12 @@ var crouched := false
 var pitch := 0.0
 ## Host: this player holds the use key (or fires with the bomb in hand).
 var using := false
-## Host: shots reported and not yet matched with a hit (damage -> count), and
-## grenades left in this life.
+## Host: shots reported and not yet matched with a hit (damage -> count).
 var shots := {}
-var grenades: int = PlayerScript.WEAPONS["grenade"].magazine
+## Host: magazine and reserve of this player's main weapon, as they last said.
+var main_ammo := Vector2i.ZERO
+## Host: this player's money and gear (see economy.gd).
+var purse := {}
 
 var _model: Node3D
 var _material: StandardMaterial3D
@@ -54,6 +58,7 @@ var _collision: CollisionShape3D
 var _crouch := 0.0
 var _anim_time := 0.0
 var _throw_left := 0.0
+var _footsteps := Footsteps.new()
 var _flash_left := 0.0
 var _velocity := Vector3.ZERO
 ## Received positions, oldest first: [time, position, yaw, pitch].
@@ -116,6 +121,8 @@ func _physics_process(delta: float) -> void:
 	_advance()
 	var moved := (global_position - before) / delta
 	_velocity = _velocity.lerp(moved, 0.4) if before.distance_to(global_position) < JUMP else Vector3.ZERO
+	# No floor to feel here: anything but a jump or a fall counts as ground.
+	_footsteps.advance(self, _velocity, absf(_velocity.y) < 3.5, delta)
 	_animate(delta)
 
 
@@ -202,7 +209,7 @@ func is_headshot(point: Vector3, direction: Vector3) -> bool:
 
 ## On the host, takes the damage. On a client only your own shots get here:
 ## the host is told, and decides. Returns true if this hit kills.
-func take_damage(amount: int, headshot := false, direction := Vector3.ZERO, attacker: Node3D = null) -> bool:
+func take_damage(amount: int, headshot := false, direction := Vector3.ZERO, attacker: Node3D = null, pierce := 0.5) -> bool:
 	if health <= 0:
 		return false
 	_material.albedo_color = Color.WHITE
@@ -213,9 +220,9 @@ func take_damage(amount: int, headshot := false, direction := Vector3.ZERO, atta
 	# AI soldiers don't one-shot players, on this machine or another.
 	if headshot and is_instance_valid(attacker) and not attacker.human:
 		headshot = false
-	health = 0 if headshot else maxi(health - amount, 0)
+	health = maxi(health - Economy.hurt(purse, amount, headshot, pierce), 0)
 	if health > 0:
-		Net.send_health(peer, health)
+		Net.send_health(peer, health, purse.get("armor", 0))
 		return false
 	died.emit(self, attacker, headshot)
 	fall(direction, headshot)

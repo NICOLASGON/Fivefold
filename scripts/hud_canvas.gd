@@ -6,6 +6,7 @@ extends Control
 ## hud.gd owns this canvas, feeds it and moves it with the player's head.
 
 const PlayerScript := preload("res://scripts/player.gd")
+const Economy := preload("res://scripts/economy.gd")
 
 ## Palette: cool visor ink on dark glass, the weapons' cyan for your own
 ## systems, the arena's hazard amber for what needs attention.
@@ -21,6 +22,7 @@ const MARGIN := 28.0
 const PANEL := Vector2(310, 86)
 const FEED_TIME := 6.0
 const FEED_LINES := 5
+const MONEY_CHANGE_TIME := 3.0
 const TONE_WARNING := 2
 enum Flag { HOME, CARRIED, DROPPED }
 
@@ -29,6 +31,12 @@ static var _fonts := {}
 var health := 100
 var max_health := 100
 var kills := 0
+var armor := 0
+var helmet := false
+var kit := false
+var money := Economy.START
+## How to buy, while you can.
+var shop_hint := ""
 var weapon := "pistol"
 ## The weapons that can be taken in hand (empty: all of them).
 var slots: Array[String] = []
@@ -49,7 +57,7 @@ var flags: Array[Dictionary] = [
 	{"state": Flag.HOME, "text": "à sa base", "progress": 0.0},
 ]
 ## What to do with the flag you carry or the bomb ("" when nothing to do),
-## its icon ("flag" or "bomb"), and a progress bar (< 0: none).
+## its icon ("flag", "bomb" or "" for none), and a progress bar (< 0: none).
 var carrying := ""
 var carrying_icon := "flag"
 var carrying_progress := -1.0
@@ -72,6 +80,8 @@ var _ghost_health := 100.0
 var _ghost_delay := 0.0
 var _reload_age := 0.0
 var _feed: Array[Dictionary] = []
+var _money_change := 0
+var _money_age := 100.0
 var _message := {}
 
 
@@ -88,6 +98,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_reload_age += delta
+	_money_age += delta
 	# Lost health lingers in white for a moment, then drains away.
 	_ghost_delay -= delta
 	if _ghost_health < health:
@@ -112,6 +123,15 @@ func set_health(current: int, maximum: int) -> void:
 		_ghost_delay = 0.35
 	health = current
 	max_health = maximum
+
+
+func set_money(amount: int) -> void:
+	if amount == money:
+		return
+	# Changes close together add up.
+	_money_change = amount - money + (_money_change if _money_age < MONEY_CHANGE_TIME else 0)
+	_money_age = 0.0
+	money = amount
 
 
 func set_ammo(current: int, in_reserve: int, is_reloading: bool) -> void:
@@ -160,7 +180,7 @@ func clear_message() -> void:
 
 func _draw() -> void:
 	var parts: Array[Callable] = [_draw_score, _draw_flags if bomb.is_empty() else _draw_bomb, _draw_feed,
-		_draw_vitals, _draw_strip]
+		_draw_vitals, _draw_money, _draw_strip]
 	if spectating == "":
 		parts.append_array([_draw_ammo, _draw_slots])
 	for i in parts.size():
@@ -317,6 +337,30 @@ func _draw_vitals() -> void:
 			color = Color(1, 1, 1, 0.9)
 		draw_rect(Rect2(gauge.position.x + i * (width + gap), gauge.position.y, width, gauge.size.y), color)
 	_caption(Vector2(gauge.position.x, rect.end.y - 14), "Éliminations", str(kills))
+	if kit:
+		_text(_data, Vector2(gauge.end.x, rect.end.y - 14), "Kit", 18, AMBER, 2)
+	# The vest: what is left of it, above the gauge and as a thin line under it.
+	if armor > 0:
+		_text(_small, Vector2(gauge.position.x, rect.position.y + 26), "Gilet et casque" if helmet else "Gilet", 17, Color(INK, 0.6))
+		_text(_data, Vector2(gauge.end.x, rect.position.y + 26), str(armor), 18, INK, 2)
+		draw_rect(Rect2(gauge.position.x, gauge.end.y + 3, gauge.size.x, 3), Color(INK, 0.14))
+		draw_rect(Rect2(gauge.position.x, gauge.end.y + 3, gauge.size.x * clampf(armor / 100.0, 0.0, 1.0), 3), INK)
+
+
+## Above the vitals: your money, what it just gained or lost, and how to buy.
+func _draw_money() -> void:
+	var rect := Rect2(MARGIN, size.y - MARGIN - PANEL.y - 46.0, PANEL.x, 38)
+	_plate(rect)
+	draw_rect(Rect2(rect.position, Vector2(4, rect.size.y)), AMBER)
+	var baseline := rect.end.y - 11.0
+	var cursor := rect.position.x + 18.0
+	cursor += _text(_data, Vector2(cursor, baseline), Economy.dollars(money), 26, INK) + 12.0
+	if _money_age < MONEY_CHANGE_TIME and _money_change != 0:
+		var alpha := clampf((MONEY_CHANGE_TIME - _money_age) / 0.5, 0.0, 1.0)
+		_text(_data, Vector2(cursor, baseline), Economy.dollars(_money_change, true), 20,
+			Color(CYAN if _money_change > 0 else DANGER, alpha))
+	if shop_hint != "":
+		_text(_data, Vector2(rect.end.x - 14.0, baseline), shop_hint, 19, AMBER, 2)
 
 
 ## Bottom right: the magazine, one tick per round left, and the reserve.
@@ -380,7 +424,7 @@ func _draw_slots() -> void:
 			draw_rect(Rect2(rect.position.x, rect.end.y - 3.0, width, 3.0), AMBER)
 		# Opaque even when not in hand: see-through text over the world looks smudged.
 		var dim := 0.0 if active else 0.3
-		_text(_data, Vector2(rect.position.x + 10, top + 21), str(i + 1), 18, AMBER.darkened(dim), 0, not active)
+		_text(_data, Vector2(rect.position.x + 10, top + 21), str(PlayerScript.WEAPONS[kind].slot), 18, AMBER.darkened(dim), 0, not active)
 		_text(_small, Vector2(rect.position.x + 27, top + 21), label, 18, INK.darkened(dim), 0, not active)
 		right -= width + 6.0
 
@@ -392,19 +436,21 @@ func _draw_strip() -> void:
 	var text := carrying if objective else spectating
 	if text == "":
 		return
-	var width := _width(_data, text, 21) + (64.0 if objective else 36.0)
+	var with_icon := objective and carrying_icon != ""
+	var width := _width(_data, text, 21) + (64.0 if with_icon else 36.0)
 	if objective and carrying_progress >= 0.0:
 		width = maxf(width, 360.0)
 	var rect := Rect2(size.x / 2.0 - width / 2.0, size.y - MARGIN - 40.0, width, 40)
 	_plate(rect, -1, 0.0, GLASS, Color(AMBER, 0.8) if objective else EDGE)
 	draw_rect(Rect2(rect.position, Vector2(4, rect.size.y)), AMBER if objective else INK)
 	var cursor := rect.position.x + 20.0
-	if objective:
+	if with_icon:
 		if carrying_icon == "bomb":
 			_bomb_icon(Vector2(cursor + 9.0, rect.get_center().y + 1.0), 22.0, AMBER)
 		else:
 			_flag_icon(Vector2(cursor + 2.0, rect.end.y - 10.0), 20.0, TEAM[1 - my_team])
 		cursor += 30.0
+	if objective:
 		if carrying_progress >= 0.0:
 			var bar := Rect2(rect.position.x + 4.0, rect.end.y - 5.0, rect.size.x - 4.0, 5.0)
 			draw_rect(bar, Color(INK, 0.14))

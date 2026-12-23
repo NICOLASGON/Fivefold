@@ -2,7 +2,7 @@ extends Node3D
 ## The bomb of the bomb mode, and its two sites (A and B, on the defenders'
 ## side). One attacker carries it on their back. Inside a site, the carrier
 ## plants it by holding still for PLANT_TIME seconds; it then goes off after
-## FUSE_TIME seconds unless a defender defuses it (DEFUSE_TIME seconds next
+## FUSE_TIME seconds unless a defender defuses it (DEFUSE_TIME seconds, or KIT_TIME with a kit, next
 ## to it). A carrier who dies drops it: another attacker picks it up by
 ## walking over it, defenders can't touch it.
 ## Call reset() at the start of every round, and work() every physics frame
@@ -21,7 +21,8 @@ signal exploded(bomb: Node3D)
 enum State { CARRIED, DROPPED, PLANTED, DEFUSED, EXPLODED }
 
 const PLANT_TIME := 3.0
-const DEFUSE_TIME := 6.0
+const DEFUSE_TIME := 10.0
+const KIT_TIME := 5.0
 const FUSE_TIME := 40.0
 const SITE_RADIUS := 4.0
 const SITE_NAMES := ["A", "B"]
@@ -139,7 +140,7 @@ func work(who: Node3D, delta: float) -> bool:
 		_work_sound = 0.0
 	_work_frame = frame
 	_make_work_sound(planting, delta)
-	progress += delta / (PLANT_TIME if planting else DEFUSE_TIME)
+	progress += delta / (PLANT_TIME if planting else (KIT_TIME if who.purse.get("kit", false) else DEFUSE_TIME))
 	if progress >= 1.0:
 		worker = null
 		progress = 0.0

@@ -22,6 +22,14 @@ const VOLUMES := {
 	"headshot": -3.0,
 	"sniper": -4.0,
 	"smg": -11.0,
+	"step": -17.0,
+	"flash": -3.0,
+	"ringing": -16.0,
+	"smoke": -12.0,
+	"magnum": -5.0,
+	"shotgun": -4.0,
+	"ak47": -7.0,
+	"m4": -9.0,
 	"knife_swing": -8.0,
 	"knife_hit": -4.0,
 	"switch": -8.0,
@@ -36,6 +44,9 @@ const VOLUMES := {
 	"bomb_arm": -5.0,
 	"bomb_defuse": -7.0,
 	"explosion": 0.0,
+	"ui_move": -22.0,
+	"ui_press": -12.0,
+	"buy": -8.0,
 }
 ## Announcer voice lines: assets/sfx/<name>_1.ogg (or .wav), played with announce().
 const VOICES := ["announce_first_blood", "announce_elimination", "announce_double",
@@ -65,6 +76,14 @@ func _ready() -> void:
 	_register("empty", _make_click(0.03, 900.0))
 	_register("sniper", _make_sniper())
 	_register("smg", _make_smg())
+	_register("step", _make_step())
+	_register("flash", _make_gun(0.35, 700.0, 160.0, 22.0, 20.0, 0.4))
+	_register("ringing", _make_tone([[3150.0, 3100.0]], 2.6, 1.6))
+	_register("smoke", _make_hiss())
+	_register("magnum", _make_gun(0.38, 130.0, 38.0, 30.0, 11.0, 0.5))
+	_register("shotgun", _make_shotgun())
+	_register("ak47", _make_gun(0.24, 170.0, 48.0, 34.0, 18.0, 0.45))
+	_register("m4", _make_gun(0.18, 230.0, 75.0, 46.0, 26.0, 0.3))
 	_register("knife_swing", _make_whoosh())
 	_register("knife_hit", _make_knife_hit())
 	_register("switch", _make_click(0.05, 1400.0))
@@ -80,7 +99,15 @@ func _ready() -> void:
 	_register("bomb_arm", _make_buzz(110.0, 117.0, 0.13))
 	_register("bomb_defuse", _make_click(0.07, 2600.0))
 	_register("explosion", _make_explosion())
+	_register("buy", _make_tone([[1320.0, 1320.0], [1760.0, 1760.0]], 0.06, 22.0))
+	# The menus are heard while the game is paused.
+	_register("ui_move", _make_click(0.03, 2600.0))
+	_register("ui_press", _make_click(0.05, 1700.0))
+	for sound: String in ["ui_move", "ui_press"]:
+		_players[sound].process_mode = Node.PROCESS_MODE_ALWAYS
 	_voice_player = AudioStreamPlayer.new()
+	_voice_player.bus = Settings.VOICE_BUS
+	_voice_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	_voice_player.volume_db = VOICE_VOLUME
 	add_child(_voice_player)
 	for voice: String in VOICES:
@@ -89,9 +116,10 @@ func _ready() -> void:
 			_voices[voice] = stream
 
 
-func play(sound: StringName) -> void:
+func play(sound: StringName, pitch := 1.0) -> void:
 	var player: AudioStreamPlayer = _players.get(sound)
 	if player:
+		player.pitch_scale = pitch
 		player.play()
 
 
@@ -118,8 +146,8 @@ func _load_voice(voice: String) -> AudioStream:
 
 
 ## Plays a sound in the 3D world (fades with distance, heard from its side),
-## pitched up or down by `pitch`.
-func play_at(sound: StringName, where: Vector3, pitch := 1.0) -> void:
+## pitched up or down by `pitch`. Nobody hears it beyond `reach` metres.
+func play_at(sound: StringName, where: Vector3, pitch := 1.0, reach := 120.0, unit := 6.0) -> void:
 	var source: AudioStreamPlayer = _players.get(sound)
 	var scene := get_tree().current_scene
 	if source == null or scene == null or not scene.is_inside_tree():
@@ -127,8 +155,8 @@ func play_at(sound: StringName, where: Vector3, pitch := 1.0) -> void:
 	var player := AudioStreamPlayer3D.new()
 	player.stream = source.stream
 	player.volume_db = source.volume_db + 4.0
-	player.unit_size = 6.0
-	player.max_distance = 120.0
+	player.unit_size = unit
+	player.max_distance = reach
 	player.pitch_scale = pitch
 	player.finished.connect(player.queue_free)
 	scene.add_child(player)
@@ -207,6 +235,73 @@ func _make_smg() -> AudioStreamWAV:
 		var noise := _rng.randf_range(-1.0, 1.0) * exp(-t * 55.0)
 		var thump := sin(phase) * exp(-t * 35.0)
 		out[i] = noise * 0.75 + thump * 0.6
+	return _to_stream(out)
+
+
+## A noise crack over a thump that falls from one pitch to another, with a
+## rumbling tail. The decays say how fast the crack and the thump die out.
+func _gun_samples(duration: float, hz_from: float, hz_to: float, crack_decay: float, thump_decay: float,
+		tail: float) -> PackedFloat32Array:
+	var n := int(MIX_RATE * duration)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	var smooth := 0.0
+	for i in n:
+		var t := float(i) / MIX_RATE
+		phase += TAU * lerpf(hz_from, hz_to, minf(t / duration * 1.5, 1.0)) / MIX_RATE
+		var noise := _rng.randf_range(-1.0, 1.0)
+		smooth = lerpf(smooth, noise, 0.2)
+		var fade := minf((duration - t) / 0.03, 1.0)
+		out[i] = (noise * exp(-t * crack_decay) * 0.75 + sin(phase) * exp(-t * thump_decay) * 0.85
+			+ smooth * exp(-t * thump_decay * 0.6) * tail) * fade
+	return out
+
+
+func _make_gun(duration: float, hz_from: float, hz_to: float, crack_decay: float, thump_decay: float,
+		tail: float) -> AudioStreamWAV:
+	return _to_stream(_gun_samples(duration, hz_from, hz_to, crack_decay, thump_decay, tail))
+
+
+## A wide boom, then the pump: back, and forward again.
+func _make_shotgun() -> AudioStreamWAV:
+	var out := _gun_samples(0.75, 120.0, 34.0, 20.0, 9.0, 1.0)
+	for clack: Array in [[0.42, 900.0], [0.56, 1300.0]]:
+		var start := int(clack[0] * MIX_RATE)
+		for i in int(0.06 * MIX_RATE):
+			var t := float(i) / MIX_RATE
+			out[start + i] += (_rng.randf_range(-1.0, 1.0) * 0.35 + sin(TAU * clack[1] * t) * 0.15) * exp(-t * 70.0)
+	return _to_stream(out)
+
+
+## A boot on concrete: a dull heel, then the lighter scrape of the sole.
+func _make_step() -> AudioStreamWAV:
+	var n := int(MIX_RATE * 0.13)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	var smooth := 0.0
+	for i in n:
+		var t := float(i) / MIX_RATE
+		phase += TAU * lerpf(125.0, 60.0, minf(t / 0.06, 1.0)) / MIX_RATE
+		smooth = lerpf(smooth, _rng.randf_range(-1.0, 1.0), 0.3)
+		var scrape := exp(-pow((t - 0.045) / 0.02, 2.0)) * 0.5
+		out[i] = sin(phase) * exp(-t * 45.0) * 0.8 + smooth * (exp(-t * 60.0) + scrape) * 0.9
+	return _to_stream(out)
+
+
+## Gas rushing out, then dying down.
+func _make_hiss() -> AudioStreamWAV:
+	var duration := 2.2
+	var n := int(MIX_RATE * duration)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var low := 0.0
+	for i in n:
+		var t := float(i) / MIX_RATE
+		var noise := _rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, noise, 0.35)
+		out[i] = (noise - low) * minf(t / 0.05, 1.0) * exp(-t * 1.6) * minf((duration - t) / 0.2, 1.0) * 0.7
 	return _to_stream(out)
 
 

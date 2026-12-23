@@ -14,6 +14,35 @@ var exclude: Array[RID] = []
 ## Shot on another machine, shown here: hurts nobody (its shooter's machine
 ## tells who it hit), but still pushes the crates of the host.
 var harmless := false
+## One of the pellets of a shotgun: hurts the same wherever it hits.
+var pellet := false
+## Share of the damage that goes through a vest.
+var pierce := 0.5
+
+
+## Someone fires a weapon (its line of player.gd's WEAPONS): one projectile, or
+## all the pellets of a shotgun, spread around `shot_velocity`.
+static func shoot(by: CollisionObject3D, stats: Dictionary, from: Vector3, shot_velocity: Vector3,
+		without_harm := false) -> void:
+	var pellets: int = stats.get("pellets", 1)
+	var cone: float = stats.get("cone", 0.0)
+	var aim := Basis.looking_at(shot_velocity, Vector3.UP if absf(shot_velocity.normalized().y) < 0.99 else Vector3.RIGHT)
+	for i in pellets:
+		var projectile: Node3D = new()
+		projectile.shooter = by
+		projectile.damage = stats.damage
+		projectile.pierce = stats.pierce
+		projectile.gravity_scale = stats.gravity if by.human else 0.0
+		projectile.harmless = without_harm
+		projectile.velocity = shot_velocity
+		if pellets > 1:
+			projectile.pellet = true
+			projectile.impulse /= pellets * 0.5
+			var turn := randf() * TAU
+			var away := sqrt(randf()) * cone
+			projectile.velocity = shot_velocity.rotated(aim.x, sin(turn) * away).rotated(aim.y, cos(turn) * away)
+		by.get_parent().add_child(projectile)
+		projectile.global_position = from
 
 
 func _ready() -> void:
@@ -56,13 +85,13 @@ func _physics_process(delta: float) -> void:
 		var attacker: Node3D = shooter if is_instance_valid(shooter) else null
 		if body.has_method("is_headshot"):
 			# Soldier: a headshot kills instantly.
-			var headshot: bool = body.is_headshot(hit.position, velocity.normalized())
+			var headshot: bool = not pellet and body.is_headshot(hit.position, velocity.normalized())
 			var enemy: bool = attacker != null and body.team != attacker.team
-			var killed: bool = body.take_damage(damage, headshot, velocity.normalized(), attacker)
+			var killed: bool = body.take_damage(damage, headshot, velocity.normalized(), attacker, pierce)
 			if enemy and attacker.has_method("notify_hit"):
 				attacker.notify_hit(headshot, killed)
 		elif body.has_method("take_damage"):
-			body.take_damage(damage, attacker)
+			body.take_damage(damage, attacker, false, pierce)
 		elif body is RigidBody3D and not body.freeze:
 			body.apply_impulse(velocity.normalized() * impulse, hit.position - body.global_position)
 		queue_free()

@@ -45,6 +45,30 @@ static func fireball(parent: Node, at: Vector3, size := 1.0) -> void:
 	fade.tween_callback(blast.queue_free)
 
 
+## The burst of a flash grenade: white, and gone at once.
+static func glint(parent: Node, at: Vector3) -> void:
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.9, 0.95, 1.0)
+	light.light_energy = 30.0
+	light.omni_range = 24.0
+	parent.add_child(light)
+	light.global_position = at + Vector3.UP * 0.3
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1, 1, 1, 0.95)
+	var ball := MeshInstance3D.new()
+	ball.mesh = SphereMesh.new()
+	ball.material_override = material
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	light.add_child(ball)
+	var tween := light.create_tween().set_parallel()
+	tween.tween_property(light, "light_energy", 0.0, 0.35)
+	tween.tween_property(ball, "scale", Vector3.ONE * 2.5, 0.2)
+	tween.tween_property(material, "albedo_color:a", 0.0, 0.3)
+	tween.chain().tween_callback(light.queue_free)
+
+
 ## Everyone alive within `radius` of `at` is hurt, less the farther away, and
 ## killed within `kill_radius`. The `attacker` gets the credit. Those of
 ## `spare_team` (if not -1) are spared, the attacker excepted. With

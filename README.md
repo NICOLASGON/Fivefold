@@ -1,8 +1,8 @@
 # FpsGame — prototype FPS Godot 4
 
 Tout est généré en code (GDScript) : entrées, arène, caisses physiques, joueur, armes, grenades, réticule, drapeaux, bombe.
-Seuls les voix de l'annonceur (`assets/sfx`) et les polices du HUD (`assets/fonts`) sont des fichiers ;
-leurs crédits et licences sont dans le `CREDITS.md` de chaque dossier.
+Seuls le corps des soldats (`assets/characters`, modélisé dans Blender), les voix de l'annonceur (`assets/sfx`) et les polices du HUD (`assets/fonts`) sont des fichiers ;
+les crédits et licences des voix et des polices sont dans le `CREDITS.md` de leur dossier.
 
 ## Lancer
 1. Télécharger Godot 4 (version standard) sur https://godotengine.org/download — aucune installation.
@@ -28,21 +28,24 @@ Ces avertissements viennent de ce que le jeu n'est pas signé par un éditeur re
 | Se déplacer | ZQSD (AZERTY) / WASD (QWERTY) / flèches | Stick gauche |
 | Regarder | Souris | Stick droit |
 | Sauter | Espace | A / Croix |
+| Marcher sans bruit (maintenir) | Maj | Stick gauche à moitié |
 | S'agenouiller (maintenir) | Ctrl ou C | Clic du stick gauche |
 | Tirer | Clic gauche (maintenu = rafale) | Gâchette droite |
 | Recharger | R (automatique quand le chargeur est vide) | X / Carré |
-| Grenade (en main ; le tir la lance) | 5 ou G (touche ( en AZERTY) | LB |
+| Acheter (près du départ) | B, puis les chiffres ou un clic ; Tab (RB) passe des armes à l'équipement | Croix haut, puis A |
+| Échanger son arme avec une arme au sol | E | B / Rond |
+| Grenades (en main ; le tir la lance ; la même touche passe à la suivante) | 5 ou G (touche ( en AZERTY) | LB |
 | Bombe en main, quand tu la portes | 6 (touche § ou - en AZERTY) | |
 | Poser la bombe (maintenir, sans bouger) | Tir avec la bombe en main, ou E | B / Rond |
 | Désamorcer la bombe (maintenir, sans bouger ni tirer) | E | B / Rond |
 | Lunette du sniper (on / off) | Clic droit | Gâchette gauche |
-| Couteau / Pistolet / Mitraillette / Sniper | 1 / 2 / 3 / 4 (touches & é " ' en AZERTY), molette | RB (couteau), Y (arme suivante) |
-| Menu pause (reprendre, recommencer, changer de mode, quitter) | Échap | Start |
+| Couteau / Pistolet / Arme principale | 1 / 2 / 3 ou 4 (touches & é " ' en AZERTY), molette | RB (couteau), Y (arme suivante) |
+| Menu pause (reprendre, réglages, recommencer, quitter) | Échap | Start |
 | Plein écran / fenêtre (plein écran au démarrage) | F11 | |
 
 ## Multijoueur en réseau local
 Jusqu'à 10 joueurs (5 par équipe) sur le même réseau ; des soldats IA prennent les places libres.
-1. Sur un ordinateur : écran de départ → **Multijoueur en réseau local** (ou touche L) → **Créer une partie**.
+1. Sur un ordinateur : écran de départ → **Réseau local** → **Créer une partie**.
 2. Sur les autres : même écran, la partie apparaît dans la liste. Sinon, entrer l'adresse affichée dans le salon de l'hôte.
 3. Dans le salon, chacun peut changer d'équipe ; l'hôte choisit la carte et le mode, puis lance la partie.
 
@@ -55,8 +58,8 @@ Jusqu'à 10 joueurs (5 par équipe) sur le même réseau ; des soldats IA prenne
   touches, pour viser sans décalage : c'est fait pour jouer entre gens de confiance, pas contre des tricheurs.
 
 ## Cartes
-Deux cartes au choix sur l'écran de départ (boutons « Carte », ou touche C) ; la dernière jouée est gardée
-quand on recommence. Elles sont décrites en ASCII dans `scripts/level.gd` (`MAPS`).
+Deux cartes au choix sur l'écran de départ (boutons « Carte », ou touche C) ; la dernière jouée
+est proposée d'office, même après avoir quitté le jeu. Elles sont décrites en ASCII dans `scripts/level.gd` (`MAPS`).
 
 ### Petite arène
 Environ 63 × 66 m, pour des manches plus rapides (65 m du départ sud aux sites, contre 100 m sur la grande).
@@ -84,12 +87,13 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
   vers le haut, et un anneau blanc autour de ceux qui sont à l'étage.
 
 ## Armes
-- Couteau, pistolet, mitraillette, sniper (lunette au clic droit) : touches 1 à 4.
-- Grenades (5 ou G) : deux par manche en mode bombe, deux par vie en capture du drapeau. Le tir la lance là où tu
-  regardes (plus loin en visant haut) ; elle rebondit, roule un peu et explose au bout de 2,2 s : mortelle à 2 m,
+- Couteau (1), pistolet ou magnum (2), arme principale (3 ou 4) : fusil à pompe, mitraillette, AK-47, M4
+  ou sniper (lunette au clic droit). On ne prend en main que ce qu'on possède.
+- Grenades (5 ou G, encore pour passer à la suivante) : explosive, flash, fumigène. Le tir la lance là où tu
+  regardes (plus loin en visant haut) ; elle rebondit, roule un peu. L'explosive part au bout de 2,2 s : mortelle à 2 m,
   blessante jusqu'à 7 m, sauf derrière un mur. Elle épargne tes coéquipiers, pas toi. Après la dernière, tu reprends ton arme.
-  Les soldats en ont une par vie : ils la lancent sur un ennemi à 9-30 m, ou là où ils viennent d'en voir un
-  disparaître, en choisissant une trajectoire qui passe au-dessus des obstacles.
+  Les soldats qui en ont acheté lancent explosives et flashs sur un ennemi à 9-30 m, ou là où ils viennent d'en voir un
+  disparaître, en choisissant une trajectoire qui passe au-dessus des obstacles, et un fumigène sur le site à attaquer, sur le drapeau à prendre ou là où un ennemi vient de disparaître.
 - Bombe (6) : quand tu la portes, elle se prend en main comme une arme, et un bandeau l'indique sur un site.
   Tir maintenu sur A ou B (ou E) : tu tapes le code sur son clavier, puis tu reprends ton arme une fois posée.
   Les soldats posent à genou, la bombe sur la cuisse, et tapent sur le clavier.
@@ -102,18 +106,60 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
 - Les soldats tiennent leur arme contre le buste : main droite sur la poignée, main gauche sous le canon,
   et l'arme suit le buste quand ils marchent.
 
+## Argent et achats (`scripts/economy.gd`, `scripts/shop.gd`)
+Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pistolet et 800 $. Le reste s'achète.
+
+| Article | Prix | |
+|---|---|---|
+| Magnum | 650 $ | Remplace le pistolet |
+| Fusil à pompe | 1 700 $ | Une seule arme principale à la fois : |
+| Mitraillette | 1 500 $ | en acheter une autre fait tomber l'ancienne au sol |
+| AK-47 | 2 500 $ | |
+| M4 | 3 100 $ | |
+| Sniper | 4 750 $ | |
+| Gilet | 650 $ | 100 points, s'use en encaissant |
+| Gilet et casque | 1 000 $ | 350 $ si ton gilet est intact |
+| Kit de désamorçage | 200 $ | Défenseurs, mode Bombe |
+| Grenade | 300 $ | Deux au maximum |
+| Flash | 200 $ | Deux au maximum |
+| Fumigène | 300 $ | Un au maximum |
+| Munitions | 200 $ | Réserves du pistolet et de l'arme principale au maximum |
+
+- La boutique (B) s'ouvre dans la zone de départ de ton équipe, pendant le gel puis 30 s, et pendant 30 s après
+  chaque réapparition. Le jeu continue derrière. Elle se ferme seule quand tu ne peux plus acheter.
+- Gilet : il arrête une part des dégâts qui dépend de l'arme (`pierce` dans `scripts/player.gd` : 15 à 50 %, rien contre
+  le sniper) et perd un point pour deux arrêtés. Casque : tant qu'il reste du gilet, une balle à la tête fait quatre fois
+  ses dégâts au lieu de tuer ; on survit au pistolet, à la mitraillette et au M4, pas à l'AK-47, au magnum ni au sniper.
+- Flash : aveugle les adversaires (et toi) qui la voient éclater, jusqu'à 26 m ; un mur, de la fumée ou tourner le dos protègent.
+  Les soldats IA aveuglés titubent sans tirer. Fumigène (`scripts/smoke.gd`) : un nuage de 3,6 m de rayon pendant 15 s ;
+  personne ne voit au travers, soldats IA compris, mais les balles passent.
+- Survivre à une manche conserve armes, gilet, kit, grenades et munitions restantes. Mourir fait tout perdre, sauf l'argent.
+- Armes au sol (`scripts/ground_weapon.gd`) : un mort lâche son arme principale, entourée d'un anneau ambre,
+  avec les munitions qui restaient. Sans arme principale, il suffit de marcher dessus (les soldats IA le font aussi) ;
+  sinon E (B à la manette) échange avec la tienne. Elles disparaissent à la manche suivante, et les plus anciennes
+  au-delà de 20. Pistolets, magnums et grenades ne se ramassent pas.
+- Gains : élimination 300 $, bombe posée ou désamorcée ou drapeau capturé 300 $, manche gagnée 3 250 $
+  (3 500 $ si la bombe explose). Manche perdue : 1 400 $, plus 500 $ par défaite de suite, jusqu'à 3 400 $ ;
+  800 $ de plus aux attaquants s'ils avaient posé la bombe. Tuer un coéquipier coûte 300 $. Maximum : 16 000 $.
+- Les soldats IA ont leur propre argent et achètent aussi : tout le monde est au pistolet à la première manche.
+- En réseau, l'hôte tient les comptes et valide les achats.
+
 ## Gameplay — 5 contre 5 par manches, deux modes
-- Écran de départ (`scripts/mode_menu.gd`) : on choisit la carte puis le mode, **Capture du drapeau** ou **Bombe**
-  (clic, flèches et Entrée, touches 1 et 2, ou manette), devant une vue de l'arène qui tourne lentement.
-  « Recommencer » dans le menu pause relance une partie dans le même mode ; « Changer de mode ou de carte » et la fin d'un match
-  ramènent à l'écran de départ.
+- Écran de départ (`scripts/main_menu.gd`) : le mode (**Capture du drapeau** ou **Bombe**) et la carte, puis « Lancer la partie ».
+  Le dernier choix est gardé : Entrée suffit pour rejouer. À droite, l'arène choisie vue de haut, avec ses objectifs.
+  Tout se fait à la souris, au clavier (flèches, Entrée, Échap, Page préc. / suiv., 1 et 2 pour le mode, C pour la carte)
+  ou à la manette (croix, A, B, LB et RB).
+- Menu pause : le score, les règles du mode, les réglages et les commandes. « Recommencer », « Retour au menu » et
+  « Quitter le jeu » demandent confirmation. La fin d'un match ramène à l'écran de départ.
+- Réglages (`user://settings.cfg`, appliqués aussitôt) : sensibilité de la souris et du stick, axe vertical inversé,
+  champ de vision (70 à 110°), plein écran, volume général et volume de l'annonceur.
 - Toi + 4 alliés IA (bleus, au sud) contre 5 ennemis IA (rouges, au nord).
-- Manche : 4 s de gel au départ (personne ne bouge ni ne tire), puis 2 min maximum.
+- Manche : 6 s de gel au départ (personne ne bouge ni ne tire), puis 2 min maximum.
 
 ### Capture du drapeau
 - Une équipe gagne la manche en rapportant le drapeau adverse sur sa propre base.
 - Réapparition après 5 s : un mort (toi ou un soldat) revient dans une des deux pièces d'angle
-  de son camp, loin des adversaires si possible, avec toute sa vie et ses munitions. En attendant, tu regardes
+  de son camp, loin des adversaires si possible, avec toute sa vie, le pistolet et de quoi acheter s'il lui reste de l'argent. En attendant, tu regardes
   tes alliés et le décompte s'affiche en bas de l'écran (`respawn_delay` dans `scripts/main.gd` pour changer le délai).
 - Drapeaux (`scripts/flag.gd`) :
   - marcher sur le drapeau adverse le prend (il se porte dans le dos) ;
@@ -131,7 +177,7 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
   sans bouger ni tirer ; lâcher la touche fait tout perdre. Un porteur tué lâche la bombe : un autre attaquant la ramasse
   en marchant dessus, les défenseurs ne peuvent pas la prendre.
 - Posée, elle bipe de plus en plus vite et explose au bout de 40 s (le chrono passe au rouge et affiche ce décompte) :
-  personne ne survit à moins de 7 m, et elle blesse jusqu'à 15 m. Un défenseur la désamorce en restant 6 s à côté (E maintenu).
+  personne ne survit à moins de 7 m, et elle blesse jusqu'à 15 m. Un défenseur la désamorce en restant 10 s à côté (E maintenu), 5 s avec un kit.
 - Pas de réapparition pendant la manche : un mort regarde ses alliés jusqu'à la manche suivante.
 - Les attaquants gagnent si la bombe explose ou si tous les défenseurs sont morts ; les défenseurs gagnent s'ils la
   désamorcent, si tous les attaquants meurent avant qu'elle soit posée (après, il faut encore la désamorcer),
@@ -161,7 +207,7 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
   Matchs joués / gagnés sauvegardés dans `user://scores.cfg` (section `matches`).
 - Tir ami activé : on peut blesser et tuer ses coéquipiers (signalé « tir allié » dans le fil des éliminations,
   un teamkill retire une élimination au joueur). Les IA ne tirent pas quand un allié est dans leur ligne de tir.
-- Soldats IA (`scripts/soldier.gd`) : mitraillette (60 %), sniper (20 %) ou pistolet (20 %).
+- Soldats IA (`scripts/soldier.gd`) : armes selon leur argent ; avec un fusil à pompe, ils cherchent le contact.
   Se déplacent sur la navigation, repèrent un adversaire en ligne de vue (champ de vision ~130°),
   réagissent après un court délai, tirent en rafales avec une imprécision qui grandit avec la distance,
   rechargent, poursuivent la dernière position vue et se retournent quand on leur tire dessus.
@@ -169,10 +215,19 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
   chez les rouges, deux attaquent, un défend, deux patrouillent. Un porteur de drapeau court vers sa base
   en tirant, un attaquant avance vers le drapeau adverse sans s'arrêter pour se battre ; quand leur drapeau est pris ou au sol, les soldats (sauf les attaquants éloignés) courent le récupérer ;
   les attaquants couvrent un coéquipier porteur.
-- 100 points de vie pour tout le monde. Tir à la tête : mortel.
-- Armes du joueur (rechargées à chaque manche) :
+- 100 points de vie pour tout le monde. Tir à la tête : mortel sans casque.
+- Précision : bien viser demande de s'arrêter. Courir ou sauter ouvre beaucoup le tir, marcher un peu, un genou à terre
+  le resserre. Chaque balle d'une rafale ajoute de la dispersion et tire la visée vers le haut, puis de gauche à droite,
+  toujours de la même façon ; tout revient en place après la rafale. Le réticule s'ouvre jusqu'où la balle peut aller.
+- Bruits de pas (`scripts/footsteps.gd`) : courir et retomber d'un saut s'entendent jusqu'à 26 m, et un soldat IA
+  adverse à moins de 13 m se tourne vers le bruit. Marcher (Maj) ou s'agenouiller est silencieux.
+- Armes du joueur :
   - Couteau : 55 dégâts à 2,3 m.
   - Pistolet : 25 dégâts, chargeur 12, réserve 48.
+  - Magnum : 50 dégâts, chargeur 7, réserve 21, ~3 balles/s, recul marqué.
+  - Fusil à pompe : 8 plombs de 14 dégâts en cône, chargeur 8, réserve 16. Un plomb à la tête ne tue pas d'office.
+  - AK-47 : 34 dégâts, 10 balles/s, chargeur 30, réserve 60, fort recul.
+  - M4 : 26 dégâts, 11 balles/s, chargeur 30, réserve 60, plus précis et recul léger.
   - Mitraillette : 15 dégâts, ~13 balles/s, chargeur 30, réserve 90, légère dispersion.
   - Sniper : 100 dégâts, chargeur 5, réserve 10. Lunette x5 : un clic droit l'ouvre, un second la ferme.
     Sans la lunette : pas de viseur et tir imprécis.
@@ -183,7 +238,7 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
   - haut centre : scores des deux camps autour du chrono, éliminations de la manche, état des deux drapeaux
     (encadré quand un drapeau est porté ou au sol, rouge clignotant quand le tien est volé) ;
   - haut droite : fil des éliminations et des drapeaux (tes lignes ont un bord clair) ;
-  - bas gauche : vie (chiffre au pochoir, jauge de 20 segments, la vie perdue reste blanche un instant), éliminations ;
+  - bas gauche : argent (ce que tu viens de gagner ou de perdre s'affiche à côté, et la touche pour acheter), vie (chiffre au pochoir, jauge de 20 segments, la vie perdue reste blanche un instant), éliminations ;
   - bas droite : armes et touches, chargeur (un trait par balle), réserve, progression du rechargement ;
   - bas centre : ce qu'il faut faire du drapeau que tu portes ;
   - haut centre, au-dessus du réticule : annonces (manche, décompte, prise et vol de drapeau, mort, fin de manche) ;
@@ -198,25 +253,39 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
 
 ## Structure
 - `main.tscn` + `scripts/main.gd` — scène principale, input map, lumière, caisses, déroulement des manches, réapparitions, spectateur.
-- `scripts/player.gd` — contrôleur FPS et armes (couteau, pistolet, mitraillette, sniper).
+- `scripts/player.gd` — contrôleur FPS et armes (`WEAPONS` : dégâts, cadence, chargeur, recul).
 - `scripts/projectile.gd` — projectile (raycast par frame, pousse les RigidBody3D).
 - `scripts/level.gd` — carte sur deux niveaux (murs, étage, rampes, garde-corps, blocs, éclairage), navigation, points d'apparition.
 - `scripts/soldier.gd` — soldat IA des deux équipes (perception, déplacements, tir, rôles autour des drapeaux).
 - `scripts/flag.gd` — drapeau d'une équipe (prise, port, perte, retour, capture) et sa base.
 - `scripts/bomb.gd` — bombe (port, perte, ramassage, pose, minuterie, désamorçage, explosion) et les deux sites A et B.
-- `scripts/grenade.gd` — grenade lancée (rebonds, roulement freiné, explosion).
+- `scripts/footsteps.gd` — bruits de pas, et qui les entend.
+- `scripts/economy.gd` — prix, gains, achats des soldats IA.
+- `scripts/ground_weapon.gd` — arme principale au sol, à ramasser.
+- `scripts/shop.gd` — boutique (touche B).
+- `scripts/grenade.gd` — grenade lancée (rebonds, roulement freiné) : explosive, flash ou fumigène.
+- `scripts/smoke.gd` — nuage du fumigène, et ce qu'il cache.
 - `scripts/explosion.gd` — effet d'explosion et dégâts de souffle, partagés par la bombe et les grenades.
-- `scripts/mode_menu.gd` — écran de départ : choix du mode de jeu.
+- `scripts/main_menu.gd` — écran de départ : mode, carte, accès au réseau, aux réglages et aux commandes ; devient le salon en réseau.
+- `scripts/menu_shell.gd` — cadre commun de l'écran de départ et du menu pause : panneau, navigation, confirmations, aide des touches.
+- `scripts/menu_kit.gd` — thème des menus (couleurs, polices, états) et éléments réutilisables.
+- `scripts/settings_page.gd`, `scripts/controls_page.gd` — pages des réglages et des commandes.
+- `scripts/arena_markers.gd` — panneaux des objectifs plantés dans l'arène de l'écran de départ.
+- `scripts/settings.gd` — préférences du joueur (autoload `Settings`).
 - `scripts/net.gd` — réseau local (autoload `Net`) : connexion, recherche des parties, salon, messages entre machines.
   Augmenter `VERSION` quand les messages changent.
-- `scripts/net_menu.gd` — écran du réseau local : parties trouvées, création, salon.
+- `scripts/net_page.gd` — page du réseau local : parties trouvées, création, adresse.
+- `scripts/lobby_page.gd` — page du salon : équipes, mode et carte choisis par l'hôte.
 - `scripts/puppet.gd` — double d'un joueur ou d'un soldat simulé sur une autre machine.
 - `scripts/hud.gd` — visière : inertie et cassure du HUD, voile de dégâts, réticule et lunette.
 - `scripts/hud_canvas.gd` — tout ce que la visière affiche, dessiné à la main (scores, drapeaux, fil, vie, munitions, annonces).
-- `scripts/pause_menu.gd` — menu pause (Échap) : reprendre, recommencer, changer de mode, quitter.
+- `scripts/pause_menu.gd` — menu pause (Échap) : score, règles, réglages, recommencer, quitter.
 - `scripts/minimap.gd` — minicarte (haut gauche) : murs, étage, rampes, alliés, ennemis repérés, drapeaux et bases
   ou sites de bombe et bombe, joueur.
-- `scripts/models.gd` — modèles 3D générés : pistolet + main, robots soldats, animations.
+- `scripts/models.gd` — modèles 3D générés : pistolet + main, animations des soldats.
+- `scripts/soldier_body.gd` — corps des soldats : maillages et textures Blender (`assets/characters`) posés sur les pivots animés.
+- `tools/characters/` — source Blender du soldat (`soldier.blend`) et script qui le modélise, cuit ses textures et l'exporte :
+  `blender --background --factory-startup --python tools/characters/build_soldier.py` (réécrit aussi `soldier.blend`).
 - `scripts/corpse.gd` — corps des soldats : chute dans le sens du tir, en pivotant pour finir à plat sur le dos ou sur le ventre,
   un peu enfoncés dans le sol, bras, jambes et tête posés par terre. Un seul corps par soldat : quand il
   meurt de nouveau, le corps de sa mort précédente s'enfonce dans le sol et disparaît ;

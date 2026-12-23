@@ -1,13 +1,15 @@
 extends CharacterBody3D
 ## First-person controller: move, look, jump, and fight: knife (no ammo),
-## pistol, submachine gun, sniper (with a scope), frag grenades (thrown), and
+## pistols, shotgun, submachine gun, assault rifles, sniper (with a scope), frag grenades (thrown), and
 ## in bomb mode the bomb, held in both hands while you carry it (holding fire
 ## in a site plants it: you type the code on its keypad).
 
 const ProjectileScript := preload("res://scripts/projectile.gd")
 const CorpseScript := preload("res://scripts/corpse.gd")
+const Footsteps := preload("res://scripts/footsteps.gd")
 const GrenadeScript := preload("res://scripts/grenade.gd")
 const Models := preload("res://scripts/models.gd")
+const Economy := preload("res://scripts/economy.gd")
 
 signal health_changed(current: int, maximum: int)
 signal died
@@ -16,41 +18,81 @@ signal ammo_changed(current: int, reserve: int, reloading: bool)
 signal hit_landed(headshot: bool, killed: bool)
 signal weapon_changed(kind: String)
 signal scope_changed(scoped: bool)
+## Vest, helmet or defuse kit changed.
+signal gear_changed(armor: int, helmet: bool, kit: bool)
 ## The weapons you can take in hand changed (grenades, the bomb).
 signal slots_changed(slots: Array[String])
 ## A shot, a slash or a throw left your hands (for the other players).
 signal fired(kind: String, from: Vector3, velocity: Vector3)
 
-## Slot order (keys 1 to 6). Grenades only while you have some left, the
-## bomb only while you carry it.
-const ORDER: Array[String] = ["knife", "pistol", "smg", "sniper", "grenade", "bomb"]
+## In the order of their keys ("slot"; a main weapon answers to 3 and 4). The
+## main weapons, the magnum and the grenades only once bought (see economy.gd), the bomb only while you carry it.
+const ORDER: Array[String] = ["knife", "pistol", "magnum", "shotgun", "smg", "ak47", "m4", "sniper",
+	"grenade", "flash", "smoke", "bomb"]
+## How they shoot (angles in radians): "spread" standing still, first shot;
+## "run" is added at full speed; "bloom" is added by each shot of a burst, up to
+## "bloom_max"; "pierce" is the share of the damage a vest lets through; "climb" and "drift" are the recoil (see _recoil).
 const WEAPONS := {
 	"knife": {
-		"name": "Couteau", "melee": true, "damage": 55, "interval": 0.5, "range": 2.3,
+		"name": "Couteau", "slot": 1, "melee": true, "damage": 55, "pierce": 0.85, "interval": 0.5, "range": 2.3,
 		# Held upright: the handle and the blade make one vertical line.
 		"rest": Vector3(0.24, -0.27, -0.42), "tilt": Vector3(0.25, 0.6, 0),
 	},
 	"pistol": {
-		"name": "Pistolet", "damage": 25, "interval": 0.15, "speed": 60.0, "gravity": 0.3,
+		"name": "Pistolet", "slot": 2, "damage": 25, "pierce": 0.6, "interval": 0.15, "speed": 60.0, "gravity": 0.3,
 		"magazine": 12, "reload": 1.5, "start": 48, "max": 96, "kick": 0.06, "sound": "shot",
+		"spread": 0.002, "run": 0.025, "bloom": 0.006, "bloom_max": 0.03, "climb": 0.008,
 		"rest": Vector3(0.25, -0.2, -0.45),
 	},
+	"magnum": {
+		"name": "Magnum", "slot": 2, "damage": 50, "pierce": 0.75, "interval": 0.32, "speed": 90.0, "gravity": 0.2,
+		"magazine": 7, "reload": 2.0, "start": 21, "max": 42, "kick": 0.11, "sound": "magnum",
+		"spread": 0.003, "run": 0.045, "bloom": 0.016, "bloom_max": 0.05, "climb": 0.028, "rest": Vector3(0.25, -0.2, -0.45),
+	},
+	# Eight pellets in a cone: deadly close by, weak from far away.
+	"shotgun": {
+		"name": "Fusil à pompe", "the": "le fusil à pompe", "slot": 3, "damage": 14, "pierce": 0.5, "pellets": 8, "cone": 0.06,
+		"interval": 0.95, "speed": 80.0, "gravity": 0.2,
+		"magazine": 8, "reload": 3.0, "start": 16, "max": 32, "kick": 0.15, "sound": "shotgun",
+		"run": 0.02, "climb": 0.04, "rest": Vector3(0.24, -0.22, -0.44),
+	},
+	"ak47": {
+		"name": "AK-47", "the": "l'AK-47", "slot": 3, "damage": 34, "pierce": 0.78, "interval": 0.1, "speed": 110.0, "gravity": 0.1,
+		"magazine": 30, "reload": 2.5, "start": 60, "max": 120, "kick": 0.045, "sound": "ak47",
+		"spread": 0.004, "run": 0.07, "bloom": 0.0045, "bloom_max": 0.045, "climb": 0.011, "drift": 0.032,
+		"rest": Vector3(0.24, -0.22, -0.44),
+	},
+	"m4": {
+		"name": "M4", "the": "le M4", "slot": 3, "damage": 26, "pierce": 0.7, "interval": 0.09, "speed": 120.0, "gravity": 0.1,
+		"magazine": 30, "reload": 2.3, "start": 60, "max": 120, "kick": 0.03, "sound": "m4",
+		"spread": 0.003, "run": 0.055, "bloom": 0.0032, "bloom_max": 0.032, "climb": 0.0075, "drift": 0.018,
+		"rest": Vector3(0.24, -0.22, -0.44),
+	},
 	"smg": {
-		"name": "Mitraillette", "damage": 15, "interval": 0.075, "speed": 70.0, "gravity": 0.2,
+		"name": "Mitraillette", "the": "la mitraillette", "slot": 3, "damage": 15, "pierce": 0.6, "interval": 0.075, "speed": 70.0, "gravity": 0.2,
 		"magazine": 30, "reload": 2.0, "start": 90, "max": 180, "kick": 0.025, "sound": "smg",
-		"spread": 0.016, "always_spread": true, "climb": 0.003, "rest": Vector3(0.22, -0.2, -0.4),
+		"spread": 0.009, "run": 0.018, "bloom": 0.0018, "bloom_max": 0.022, "climb": 0.0045, "drift": 0.012,
+		"rest": Vector3(0.22, -0.2, -0.4),
 	},
 	"sniper": {
-		"name": "Sniper", "damage": 100, "interval": 1.2, "speed": 320.0, "gravity": 0.0,
+		"name": "Sniper", "the": "le sniper", "slot": 3, "damage": 100, "pierce": 1.0, "interval": 1.2, "speed": 320.0, "gravity": 0.0,
 		"magazine": 5, "reload": 2.4, "start": 10, "max": 30, "kick": 0.14, "sound": "sniper",
-		"spread": 0.06, "rest": Vector3(0.26, -0.25, -0.5),
+		"spread": 0.06, "run": 0.12, "climb": 0.035, "rest": Vector3(0.26, -0.25, -0.5),
 	},
 	"grenade": {
-		"name": "Grenade", "throw": true, "interval": 0.8, "magazine": 2, "start": 0,
+		"name": "Grenade", "slot": 5, "throw": true, "interval": 0.8, "magazine": 2, "start": 0,
+		"rest": Vector3(0.2, -0.2, -0.36),
+	},
+	"flash": {
+		"name": "Flash", "slot": 5, "throw": true, "interval": 0.8, "magazine": 2, "start": 0,
+		"rest": Vector3(0.2, -0.2, -0.36),
+	},
+	"smoke": {
+		"name": "Fumigène", "slot": 5, "throw": true, "interval": 0.8, "magazine": 1, "start": 0,
 		"rest": Vector3(0.2, -0.2, -0.36),
 	},
 	"bomb": {
-		"name": "Bombe", "bomb": true, "rest": Vector3(0.02, -0.25, -0.42), "tilt": Vector3(0.85, 0.0, 0.0),
+		"name": "Bombe", "slot": 6, "bomb": true, "rest": Vector3(0.02, -0.25, -0.42), "tilt": Vector3(0.85, 0.0, 0.0),
 	},
 }
 const THROW_SPEED := 18.0
@@ -58,7 +100,6 @@ const THROW_TIME := 0.35
 const SWITCH_TIME := 0.3
 const SWING_TIME := 0.32
 const SCOPE_FOV := 18.0
-const NORMAL_FOV := 90.0
 ## Standing and kneeling: eye height, body height, and speed while kneeling.
 const EYE_HEIGHT := 1.6
 const CROUCH_EYE_HEIGHT := 1.05
@@ -66,6 +107,12 @@ const HEIGHT := 1.8
 const CROUCH_HEIGHT := 1.25
 const CROUCH_SPEED := 0.45
 const CROUCH_SPREAD := 0.6
+## Walking (key held, or stick half way): slower, steadier and silent.
+const WALK_SPEED := 0.5
+const JUMP_UNSTEADY := 1.5
+## Shots after which the recoil stops climbing, and starts drifting sideways.
+const CLIMB_SHOTS := 8.0
+const DRIFT_AFTER := 5.0
 ## Walking speed of the soldiers, to pace the body's stride the same way.
 const STRIDE_SPEED := 4.2
 
@@ -98,6 +145,16 @@ var busy := false
 var in_menu := false
 ## Bomb mode: you have the bomb (set by the game).
 var carrying_bomb := false
+## The pistol you have: "pistol", or the "magnum" once bought.
+var sidearm := "pistol"
+## Your vest (0 to 100), your helmet and your defuse kit.
+var armor := 0
+var helmet := false
+var kit := false
+## Host: your money and gear (see economy.gd).
+var purse := {}
+## The main weapon you bought or picked up, or "".
+var main_weapon := ""
 ## Teammates' bodies (used for spotting and the spectator camera; shots hit them).
 var teammate_rids: Array[RID] = []
 var spotted_until := 0.0
@@ -119,6 +176,14 @@ var _reload_left := 0.0
 var _switch_left := 0.0
 var _swing_left := 0.0
 var _kick := 0.0
+## Shots of the burst going on; falls back to 0 once you let go.
+var _heat := 0.0
+var _since_shot := 10.0
+## How much your own movement spoils the aim: 0 still, 1 running, more in the air.
+var _unsteady := 0.0
+## What the recoil has added to the aim so far (pitch, yaw); taken back after the burst.
+var _punch := Vector2.ZERO
+var _footsteps := Footsteps.new()
 var _ammo := {}
 var _reserve := {}
 var _views := {}  # kind -> view model
@@ -162,7 +227,7 @@ func _ready() -> void:
 
 	camera = Camera3D.new()
 	camera.position.y = EYE_HEIGHT
-	camera.fov = NORMAL_FOV
+	camera.fov = Settings.fov
 	camera.cull_mask &= ~Models.BODY_LAYER
 	add_child(camera)
 	camera.make_current()
@@ -177,8 +242,9 @@ func _ready() -> void:
 		camera.add_child(view)
 		_views[kind] = view
 		if WEAPONS[kind].has("magazine"):
-			_ammo[kind] = WEAPONS[kind].magazine
-			_reserve[kind] = WEAPONS[kind].start
+			_ammo[kind] = 0
+			_reserve[kind] = 0
+	_strip_gear()
 	_show_weapon(current)
 
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -187,14 +253,14 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# Slower look while zoomed in, so aiming stays precise.
-		_look(event.relative * mouse_sensitivity * camera.fov / NORMAL_FOV)
+		_look(event.relative * mouse_sensitivity * Settings.mouse_sensitivity * camera.fov / Settings.fov)
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
 	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		for slot in ORDER.size():
-			if event.is_action_pressed("weapon_%d" % (slot + 1)):
-				equip(ORDER[slot])
+		for key in range(1, 7):
+			if event.is_action_pressed("weapon_%d" % key):
+				_equip_slot(3 if key == 4 else key)
 		if event.is_action_pressed("aim") and current == "sniper":
 			_scope_on = not _scope_on and not is_reloading()
 		if event.is_action_pressed("weapon_next"):
@@ -212,7 +278,9 @@ func _physics_process(delta: float) -> void:
 
 	var input := Vector2.ZERO if frozen or busy or in_menu else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input.x, 0.0, input.y)).normalized()
-	var move_speed := speed * (0.6 if scoped else 1.0) * (CROUCH_SPEED if crouched else 1.0)
+	var walking := Input.is_action_pressed("walk") or input.length() < 0.6
+	var pace := CROUCH_SPEED if crouched else (WALK_SPEED if walking else 1.0)
+	var move_speed := speed * minf(pace, 0.6 if scoped else 1.0)
 	if direction:
 		velocity.x = direction.x * move_speed
 		velocity.z = direction.z * move_speed
@@ -220,10 +288,12 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed)
 	move_and_slide()
+	_footsteps.advance(self, get_real_velocity(), is_on_floor(), delta, true)
+	_update_aim(delta)
 
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if stick and not in_menu:
-		_look(stick * gamepad_look_speed * delta * camera.fov / NORMAL_FOV)
+		_look(stick * gamepad_look_speed * Settings.stick_sensitivity * delta * camera.fov / Settings.fov)
 
 	if Input.is_action_just_pressed("reload") and not in_menu:
 		start_reload()
@@ -240,7 +310,7 @@ func _physics_process(delta: float) -> void:
 
 func _look(amount: Vector2) -> void:
 	rotate_y(-amount.x)
-	camera.rotate_x(-amount.y)
+	camera.rotate_x(amount.y if Settings.invert_y else -amount.y)
 	camera.rotation.x = clampf(camera.rotation.x, deg_to_rad(-89.0), deg_to_rad(89.0))
 
 
@@ -402,29 +472,30 @@ func take_place(new_slot: int, new_team: int, new_name: String, new_color: Color
 		_build_body()
 
 
-## Back in the fight for a new round: full health and ammo, at `where`, facing `yaw`.
-func reset_for_round(where: Vector3, yaw: float) -> void:
+## Back in the fight for a new round, at `where`, facing `yaw`: full health, and
+## what you had if you survived the last one. `fresh`: only knife and pistol.
+func reset_for_round(where: Vector3, yaw: float, fresh: bool) -> void:
 	global_position = where
 	_spawn_position = where
 	rotation.y = yaw
 	camera.rotation.x = 0.0
 	velocity = Vector3.ZERO
+	_settle_aim()
 	_stand_up()
 	if _model == null:
 		_build_body()
 	health = max_health
 	killed_by = null
 	killed_by_headshot = false
-	for kind: String in _ammo:
-		_ammo[kind] = WEAPONS[kind].magazine
-		_reserve[kind] = WEAPONS[kind].start
+	if fresh:
+		_strip_gear()
 	_reload_left = 0.0
 	_scope_on = false
 	_fire_cooldown = 0.0
 	_throw_left = 0.0
 	_out_of_grenades = false
-	if not has(current):
-		equip(_previous)
+	if not has(current) or (fresh and current != "pistol"):
+		equip(_fallback())
 	slots_changed.emit(slots())
 	set_physics_process(true)
 	set_process_unhandled_input(true)
@@ -447,11 +518,13 @@ func is_melee() -> bool:
 ## Whether that weapon can be taken in hand now.
 func has(kind: String) -> bool:
 	match kind:
-		"grenade":
-			return _ammo.get("grenade", 0) > 0
+		"grenade", "flash", "smoke":
+			return _ammo.get(kind, 0) > 0
+		"knife":
+			return true
 		"bomb":
 			return carrying_bomb
-	return WEAPONS.has(kind)
+	return kind == main_weapon or kind == sidearm
 
 
 ## The weapons that can be taken in hand now, in slot order.
@@ -465,8 +538,101 @@ func set_carrying_bomb(carrying: bool) -> void:
 		return
 	carrying_bomb = carrying
 	if not carrying and current == "bomb":
-		equip(_previous)
+		equip(_fallback())
 	slots_changed.emit(slots())
+
+
+## The weapon to take when the one in hand is gone.
+func _fallback() -> String:
+	if has(_previous):
+		return _previous
+	return main_weapon if main_weapon != "" else sidearm
+
+
+## Down to the knife and the pistol.
+func _strip_gear() -> void:
+	main_weapon = ""
+	sidearm = "pistol"
+	_previous = "pistol"
+	for kind: String in _ammo:
+		_ammo[kind] = 0
+		_reserve[kind] = 0
+	set_gear(0, false, false)
+	_ammo["pistol"] = WEAPONS["pistol"].magazine
+	_reserve["pistol"] = WEAPONS["pistol"].start
+
+
+## You bought this (an item of economy.gd). A main weapon replaces the one you
+## had, and comes loaded.
+func receive(item: String) -> void:
+	match item:
+		"grenade", "flash", "smoke":
+			_ammo[item] += 1
+			_out_of_grenades = false
+		"vest", "helmet":
+			set_gear(Economy.MAX_ARMOR, helmet or item == "helmet", kit)
+		"kit":
+			set_gear(armor, helmet, true)
+		"ammo":
+			for kind: String in [sidearm, main_weapon]:
+				if kind != "":
+					_reserve[kind] = WEAPONS[kind].max
+		"magnum":
+			sidearm = item
+			_ammo[item] = WEAPONS[item].magazine
+			_reserve[item] = WEAPONS[item].start
+			if current != "bomb":
+				equip(item)
+		_:
+			take_weapon(item, WEAPONS[item].magazine, WEAPONS[item].start)
+			return
+	slots_changed.emit(slots())
+	_emit_ammo()
+
+
+## A main weapon, bought or picked up, in place of the one you had. It goes
+## straight to your hands, unless they are on the bomb.
+func take_weapon(kind: String, in_magazine: int, in_reserve: int) -> void:
+	if current == main_weapon:
+		_reload_left = 0.0
+	main_weapon = kind
+	_ammo[kind] = in_magazine
+	_reserve[kind] = in_reserve
+	if current != "bomb":
+		equip(kind)
+	slots_changed.emit(slots())
+	_emit_ammo()
+
+
+## What is left for your main weapon: magazine and reserve.
+func main_ammo() -> Vector2i:
+	return Vector2i(_ammo[main_weapon], _reserve[main_weapon]) if main_weapon != "" else Vector2i.ZERO
+
+
+## Whether your reserves are at their maximum.
+func has_full_reserves() -> bool:
+	for kind: String in [sidearm, main_weapon]:
+		if kind != "" and _reserve[kind] < WEAPONS[kind].max:
+			return false
+	return true
+
+
+func grenade_count(kind := "grenade") -> int:
+	return _ammo[kind]
+
+
+func set_gear(new_armor: int, new_helmet: bool, new_kit: bool) -> void:
+	armor = new_armor
+	helmet = new_helmet
+	kit = new_kit
+	gear_changed.emit(armor, helmet, kit)
+
+
+## Your weapon of that key; pressed again, the next one (the grenades share a key).
+func _equip_slot(wanted: int) -> void:
+	var kinds := slots().filter(func(kind: String) -> bool: return WEAPONS[kind].slot == wanted)
+	if not kinds.is_empty():
+		equip(kinds[(kinds.find(current) + 1) % kinds.size()])
 
 
 ## Next (or previous) weapon that can be taken in hand.
@@ -486,11 +652,15 @@ func equip(kind: String) -> void:
 	_scope_on = false
 	_swing_left = 0.0
 	_throw_left = 0.0
-	if current != "grenade" and current != "bomb":
+	if not WEAPONS[current].has("throw") and current != "bomb":
 		_previous = current
 	current = kind
+	if _out_of_grenades:
+		_out_of_grenades = false
+		slots_changed.emit(slots())
 	_show_weapon(kind)
 	_hold(kind)
+	_heat = 0.0
 	_switch_left = SWITCH_TIME
 	Sfx.play("switch")
 	weapon_changed.emit(kind)
@@ -535,7 +705,7 @@ func _update_scope(delta: float) -> void:
 	if want != scoped:
 		scoped = want
 		scope_changed.emit(scoped)
-	var target_fov := SCOPE_FOV if scoped else NORMAL_FOV
+	var target_fov := SCOPE_FOV if scoped else Settings.fov
 	camera.fov = lerpf(camera.fov, target_fov, minf(delta * 18.0, 1.0))
 	if absf(camera.fov - target_fov) < 0.2:
 		camera.fov = target_fov
@@ -567,7 +737,7 @@ func _update_weapon(delta: float) -> void:
 		tilt.x += 0.9 * swing
 		if _throw_left <= 0.0 and _out_of_grenades:
 			_out_of_grenades = false
-			equip(_previous)
+			equip(_fallback())
 			slots_changed.emit(slots())
 	if current == "bomb":
 		_type_on_keypad(delta)
@@ -620,7 +790,7 @@ func _type_on_keypad(delta: float) -> void:
 func _try_fire() -> void:
 	if _fire_cooldown > 0.0 or _switch_left > 0.0 or current == "bomb":
 		return
-	if current == "grenade":
+	if WEAPONS[current].has("throw"):
 		_throw_grenade()
 		return
 	if is_melee():
@@ -653,29 +823,57 @@ func _try_fire() -> void:
 	if scoped or (target - eye).dot(forward) < (muzzle - eye).dot(forward) + 0.3:
 		muzzle = eye + forward * 0.1
 	var direction := (target - muzzle).normalized()
-	# Firing a sniper without the scope is inaccurate.
-	var spread: float = weapon.get("spread", 0.0) * (CROUCH_SPREAD if crouched else 1.0)
-	if spread > 0.0 and (not scoped or weapon.get("always_spread", false)):
-		direction = direction.rotated(aim_basis.x, randf_range(-spread, spread))
-		direction = direction.rotated(aim_basis.y, randf_range(-spread, spread)).normalized()
+	var turn := randf() * TAU
+	var away := sqrt(randf()) * current_spread()
+	direction = direction.rotated(aim_basis.x, sin(turn) * away).rotated(aim_basis.y, cos(turn) * away).normalized()
+	_heat += 1.0
+	_since_shot = 0.0
 
-	var projectile: Node3D = ProjectileScript.new()
-	projectile.shooter = self
-	projectile.damage = weapon.damage
-	projectile.gravity_scale = weapon.gravity
-	projectile.velocity = direction * weapon.speed
-	get_parent().add_child(projectile)
-	projectile.global_position = muzzle
-	fired.emit(current, muzzle, projectile.velocity)
+	ProjectileScript.shoot(self, weapon, muzzle, direction * weapon.speed)
+	fired.emit(current, muzzle, direction * weapon.speed)
 
-	if current == "sniper":
-		camera.rotation.x = minf(camera.rotation.x + 0.035, deg_to_rad(89.0))  # muzzle climb
-	elif weapon.has("climb"):
-		# Sustained fire slowly pulls the aim up and a little sideways.
-		camera.rotation.x = minf(camera.rotation.x + weapon.climb, deg_to_rad(89.0))
-		rotate_y(randf_range(-0.5, 0.5) * weapon.climb)
 	if ammo == 0:
 		start_reload()
+
+
+## Radius of the cone the next shot goes in: tight standing still, wide
+## running or jumping, wider with every shot of a burst, tighter on one knee.
+func current_spread() -> float:
+	var weapon: Dictionary = WEAPONS[current]
+	var spread: float = 0.0 if scoped else weapon.get("spread", 0.0)
+	spread += minf(_heat * weapon.get("bloom", 0.0), weapon.get("bloom_max", 0.0))
+	spread += _unsteady * weapon.get("run", 0.0)
+	return spread * (CROUCH_SPREAD if crouched else 1.0)
+
+
+## Steadies the aim, lets the burst cool down, and moves the view with the recoil.
+func _update_aim(delta: float) -> void:
+	var pace := Vector2(velocity.x, velocity.z).length()
+	var wanted := clampf((pace - 1.0) / (speed - 1.0), 0.0, 1.0) if is_on_floor() else JUMP_UNSTEADY
+	# Lost at once, found again in a moment: stop, then shoot.
+	_unsteady = wanted if wanted > _unsteady else move_toward(_unsteady, wanted, delta * 7.0)
+	_since_shot += delta
+	if _since_shot > WEAPONS[current].get("interval", 0.0) + 0.05:
+		_heat = move_toward(_heat, 0.0, delta * maxf(_heat * 8.0, 8.0))
+	var step := (_recoil() - _punch) * minf(delta * 20.0, 1.0)
+	var before := camera.rotation.x
+	camera.rotation.x = clampf(before + step.x, deg_to_rad(-89.0), deg_to_rad(89.0))
+	rotate_y(step.y)
+	_punch += Vector2(camera.rotation.x - before, step.y)
+
+
+## Where the burst has pulled the aim (pitch, yaw): straight up at first, then
+## from side to side. Always the same way, so it can be learned.
+func _recoil() -> Vector2:
+	var weapon: Dictionary = WEAPONS[current]
+	return Vector2(weapon.get("climb", 0.0) * minf(_heat, CLIMB_SHOTS),
+		weapon.get("drift", 0.0) * sin(maxf(_heat - DRIFT_AFTER, 0.0) * 0.45))
+
+
+func _settle_aim() -> void:
+	_heat = 0.0
+	_unsteady = 0.0
+	_punch = Vector2.ZERO
 
 
 ## Throws a grenade where you look (a little upwards), taking some of your
@@ -683,7 +881,7 @@ func _try_fire() -> void:
 func _throw_grenade() -> void:
 	if ammo <= 0:
 		return
-	_fire_cooldown = WEAPONS["grenade"].interval
+	_fire_cooldown = WEAPONS[current].interval
 	ammo -= 1
 	_throw_left = THROW_TIME
 	Sfx.play("knife_swing")
@@ -692,8 +890,8 @@ func _throw_grenade() -> void:
 	var speed_out := -aim.z * THROW_SPEED + Vector3.UP * 2.0 + Vector3(velocity.x, 0, velocity.z) * 0.6
 	# In someone else's game, the grenade flies on their machine.
 	if Net.is_authority():
-		GrenadeScript.throw(self, from, speed_out)
-	fired.emit("grenade", from, speed_out)
+		GrenadeScript.throw(self, from, speed_out, current)
+	fired.emit(current, from, speed_out)
 	ammo_changed.emit(ammo, 0, false)
 	_out_of_grenades = ammo == 0
 
@@ -734,7 +932,7 @@ func _knife_attack() -> void:
 	if enemy == null:
 		return
 	var enemy_team: int = enemy.team
-	var killed: bool = enemy.take_damage(weapon.damage, headshot, forward, self)
+	var killed: bool = enemy.take_damage(weapon.damage, headshot, forward, self, weapon.pierce)
 	Sfx.play("knife_hit")
 	if enemy_team != team:
 		notify_hit(headshot, killed)
@@ -757,8 +955,12 @@ func notify_hit(headshot: bool, killed: bool) -> void:
 	hit_landed.emit(headshot, killed)
 
 
-func take_damage(amount: int, attacker: Node3D = null, headshot := false) -> void:
-	set_health(0 if headshot else maxi(health - amount, 0), attacker, headshot)
+func take_damage(amount: int, attacker: Node3D = null, headshot := false, pierce := 0.5) -> void:
+	if health <= 0:
+		return
+	var lost := Economy.hurt(purse, amount, headshot, pierce)
+	set_gear(purse.get("armor", 0), helmet, kit)
+	set_health(maxi(health - lost, 0), attacker, headshot)
 
 
 ## Your health after a hit (in someone else's game, they decide it).
@@ -778,6 +980,6 @@ func set_health(value: int, attacker: Node3D = null, headshot := false) -> void:
 		_scope_on = false
 		if scoped:
 			scoped = false
-			camera.fov = NORMAL_FOV
+			camera.fov = Settings.fov
 			scope_changed.emit(false)
 		died.emit()

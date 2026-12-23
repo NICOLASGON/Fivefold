@@ -1,0 +1,119 @@
+extends Node3D
+## The cloud of a smoke grenade: grows in a second, hides what is behind it,
+## then thins out. Shots go through. Nobody sees through it, AI soldiers
+## included (see blocks()).
+
+const RADIUS := 3.6
+const GROW := 0.9
+const LASTS := 15.0
+const FADE := 2.5
+## Metres of cloud between two points beyond which they can't see each other.
+const OPAQUE := 1.0
+const PUFFS := 90
+
+static var _puff: Texture2D
+
+var _age := 0.0
+var _material: StandardMaterial3D
+var _cloud: MultiMeshInstance3D
+
+
+## `at`: where the grenade lies.
+static func spread(parent: Node, at: Vector3) -> void:
+	var smoke: Node3D = new()
+	parent.add_child(smoke)
+	smoke.global_position = at + Vector3.UP * 1.3
+
+
+## Whether a cloud hides `to` from `from`.
+static func blocks(tree: SceneTree, from: Vector3, to: Vector3) -> bool:
+	for smoke: Node3D in tree.get_nodes_in_group("smokes"):
+		var radius: float = smoke.radius()
+		var nearest := Geometry3D.get_closest_point_to_segment(smoke.global_position, from, to)
+		if radius <= 0.0 or nearest.distance_to(smoke.global_position) >= radius:
+			continue
+		var ends := Geometry3D.segment_intersects_sphere(from, to, smoke.global_position, radius)
+		var enters := from if from.distance_to(smoke.global_position) < radius or ends.is_empty() else ends[0]
+		ends = Geometry3D.segment_intersects_sphere(to, from, smoke.global_position, radius)
+		var leaves := to if to.distance_to(smoke.global_position) < radius or ends.is_empty() else ends[0]
+		if enters.distance_to(leaves) > OPAQUE:
+			return true
+	return false
+
+
+## How much the smoke around `point` fills the view: 0 outside, 1 well inside.
+static func thickness_at(tree: SceneTree, point: Vector3) -> float:
+	var most := 0.0
+	for smoke: Node3D in tree.get_nodes_in_group("smokes"):
+		most = maxf(most, clampf((smoke.radius() - point.distance_to(smoke.global_position)) / 0.8, 0.0, 1.0) * smoke.density())
+	return most
+
+
+## What hides: nothing any more once it has half thinned out.
+func radius() -> float:
+	return RADIUS * _grown() if density() > 0.5 else 0.0
+
+
+func density() -> float:
+	return clampf((LASTS - _age) / FADE, 0.0, 1.0)
+
+
+func _grown() -> float:
+	return ease(clampf(_age / GROW, 0.0, 1.0), 0.4)
+
+
+func _ready() -> void:
+	add_to_group("smokes")
+	if _puff == null:
+		var gradient := Gradient.new()
+		gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+		gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.75), Color(1, 1, 1, 0)])
+		var texture := GradientTexture2D.new()
+		texture.gradient = gradient
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(0.5, 0.5)
+		texture.fill_to = Vector2(1.0, 0.5)
+		_puff = texture
+	_material = StandardMaterial3D.new()
+	_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_material.billboard_keep_scale = true
+	_material.vertex_color_use_as_albedo = true
+	_material.vertex_color_is_srgb = true
+	_material.albedo_texture = _puff
+	_material.proximity_fade_enabled = true
+	_material.proximity_fade_distance = 0.5
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 2.6
+	quad.material = _material
+	var puffs := MultiMesh.new()
+	puffs.transform_format = MultiMesh.TRANSFORM_3D
+	puffs.use_colors = true
+	puffs.mesh = quad
+	puffs.instance_count = PUFFS
+	for i in PUFFS:
+		# Evenly spread through the ball, a little denser near its surface.
+		var height := 1.0 - 2.0 * (i + 0.5) / PUFFS
+		var turn := i * 2.39996
+		var out := Vector3(cos(turn) * sqrt(1.0 - height * height), height, sin(turn) * sqrt(1.0 - height * height))
+		var at := out * pow(randf_range(0.05, 1.0), 0.4) * (RADIUS - 0.9)
+		puffs.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * randf_range(0.8, 1.15)), at))
+		# Lighter above, as if lit by the sky.
+		var tone := 0.5 + 0.2 * at.y / RADIUS + randf_range(-0.07, 0.07)
+		puffs.set_instance_color(i, Color(tone, tone * 1.02, tone * 1.05))
+	_cloud = MultiMeshInstance3D.new()
+	_cloud.multimesh = puffs
+	_cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cloud.scale = Vector3.ONE * 0.05
+	add_child(_cloud)
+
+
+func _physics_process(delta: float) -> void:
+	_age += delta
+	if _age >= LASTS:
+		queue_free()
+		return
+	_cloud.scale = Vector3.ONE * maxf(_grown(), 0.05)
+	_cloud.rotation.y += delta * 0.05
+	_material.albedo_color.a = density()

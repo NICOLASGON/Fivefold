@@ -21,7 +21,7 @@ signal games_changed
 signal player_left(peer: int)
 
 ## Raise it whenever the messages change: different versions can't play together.
-const VERSION := 1
+const VERSION := 5
 const GAME_PORT := 24570
 const SEARCH_PORT := 24571
 const TEAM_SIZE := 5
@@ -205,6 +205,13 @@ func _close() -> void:
 	_waiting_events.clear()
 	_offsets.clear()
 	_join_left = 0.0
+
+
+## Gives up entering a lobby, without loading the scene again.
+func cancel_join() -> void:
+	if online and not hosting and players.is_empty():
+		_close()
+		failed.emit("")
 
 
 ## The connection is over without us asking.
@@ -423,15 +430,15 @@ func _deliver(event: String, args: Array) -> void:
 # --- Bodies and shots ---------------------------------------------------------
 
 ## Client: where my body is and what it does, many times a second.
-func send_state(life: int, at: Vector3, yaw: float, pitch: float, flags: int, weapon: int, seen: int) -> void:
-	_state.rpc_id(1, now(), life, at, yaw, pitch, flags, weapon, seen)
+func send_state(life: int, at: Vector3, yaw: float, pitch: float, flags: int, weapon: int, seen: int, main_ammo: Vector2i) -> void:
+	_state.rpc_id(1, now(), life, at, yaw, pitch, flags, weapon, seen, main_ammo)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
-func _state(sent: float, life: int, at: Vector3, yaw: float, pitch: float, flags: int, weapon: int, seen: int) -> void:
+func _state(sent: float, life: int, at: Vector3, yaw: float, pitch: float, flags: int, weapon: int, seen: int, main_ammo: Vector2i) -> void:
 	var peer := multiplayer.get_remote_sender_id()
 	if _from_player(peer) and is_finite(sent) and at.is_finite() and is_finite(yaw) and is_finite(pitch):
-		_game.net_state(peer, _local_time(peer, sent), life, at, yaw, pitch, flags, weapon, seen)
+		_game.net_state(peer, _local_time(peer, sent), life, at, yaw, pitch, flags, weapon, seen, main_ammo)
 
 
 ## Host: where everyone is, many times a second.
@@ -470,6 +477,38 @@ func _shot(slot: int, weapon: int, from: Vector3, velocity: Vector3) -> void:
 		_game.net_shot(slot, weapon, from, velocity)
 
 
+## You want to buy something: the host decides (see net_client_buy in main.gd).
+func buy(item: String) -> void:
+	if is_authority():
+		if is_instance_valid(_game):
+			_game.net_client_buy(my_id(), item)
+	else:
+		_ask_buy.rpc_id(1, item)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_buy(item: String) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if _from_player(peer):
+		_game.net_client_buy(peer, item)
+
+
+## You want to swap your main weapon with this one on the ground.
+func pick_up(id: int) -> void:
+	if is_authority():
+		if is_instance_valid(_game):
+			_game.net_client_pick_up(my_id(), id)
+	else:
+		_ask_pick_up.rpc_id(1, id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_pick_up(id: int) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if _from_player(peer):
+		_game.net_client_pick_up(peer, id)
+
+
 ## Client: one of my shots hit someone.
 func send_hit(slot: int, damage: int, headshot: bool, direction: Vector3) -> void:
 	_my_hit.rpc_id(1, slot, damage, headshot, direction)
@@ -483,15 +522,15 @@ func _my_hit(slot: int, damage: int, headshot: bool, direction: Vector3) -> void
 
 
 ## Host: a client's player lost health (their death is an event for everyone).
-func send_health(peer: int, health: int) -> void:
+func send_health(peer: int, health: int, armor: int) -> void:
 	if _match_peers.has(peer):
-		_health.rpc_id(peer, health)
+		_health.rpc_id(peer, health, armor)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _health(health: int) -> void:
+func _health(health: int, armor: int) -> void:
 	if in_match and is_instance_valid(_game):
-		_game.net_health(health)
+		_game.net_health(health, armor)
 
 
 ## Host: one of my grenades (thrown by a client) hurt someone: their hit marker.
