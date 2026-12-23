@@ -66,6 +66,7 @@ var _glare: ColorRect
 var _glare_left := 0.0
 var _smoke: ColorRect
 var _watching := ""
+var _watching_view := ""
 var _respawn_in := 0
 var _crosshair: Control
 var _scope: Control
@@ -140,7 +141,8 @@ func _process(delta: float) -> void:
 		# The crosshair opens up to where the next shot can go.
 		var cone: float = _player.current_spread() + _player.WEAPONS[_player.current].get("cone", 0.0)
 		var reach := tan(cone) / tan(deg_to_rad(_player.camera.fov) / 2.0) * _crosshair.size.y / 2.0
-		_crosshair.gap = lerpf(_crosshair.gap, clampf(reach, 4.0, 90.0), minf(delta * 25.0, 1.0))
+		if _watching == "":
+			_crosshair.gap = lerpf(_crosshair.gap, clampf(reach, 4.0, 90.0), minf(delta * 25.0, 1.0))
 	_sway = _sway.lerp(target, 1.0 - exp(-delta * 10.0))
 	# Whole screen pixels only: a visor between two pixels would look blurred.
 	var layout := get_viewport().get_visible_rect().size
@@ -174,10 +176,20 @@ func set_slots(slots: Array[String]) -> void:
 
 ## Dead: hides the crosshair, ammo and weapons, shows whom you are watching.
 ## An empty name goes back to the normal view.
-func set_spectating(target_name: String) -> void:
-	_crosshair.visible = target_name == ""
+## `view` names the view, `eyes`: through their eyes, with a crosshair.
+func set_spectating(target_name: String, view := "", eyes := false) -> void:
+	_crosshair.visible = target_name == "" or eyes
 	_watching = target_name
+	_watching_view = view
+	if target_name == "":
+		set_weapon(_canvas.weapon)
 	_update_strip()
+
+
+## Through the eyes of an ally: the crosshair suits their weapon.
+func set_watched_weapon(kind: String) -> void:
+	_crosshair.show_cross = kind != "bomb" and not PlayerScript.WEAPONS[kind].has("scope")
+	_crosshair.gap = 8.0
 
 
 ## Dead and waiting: seconds left before coming back (0: not waiting).
@@ -192,7 +204,7 @@ func _update_strip() -> void:
 	if _watching == "":
 		_canvas.spectating = ""
 		return
-	var text := "Aucun allié en vie" if _watching == NOBODY else "Tu regardes %s. Clic : allié suivant" % _watching
+	var text := "Aucun allié en vie" if _watching == NOBODY else "Tu regardes %s, %s. Clic : allié suivant. Espace : changer de vue" % [_watching, _watching_view]
 	if _respawn_in > 0:
 		text = "Réapparition dans %d s. %s" % [_respawn_in, text]
 	_canvas.spectating = text

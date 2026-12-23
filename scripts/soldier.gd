@@ -212,6 +212,14 @@ func head_point() -> Vector3:
 	return global_position + Vector3(0, 1.68, 0)
 
 
+## How far up or down it looks: at its opponent, or straight ahead.
+func look_pitch() -> float:
+	if not is_instance_valid(_target):
+		return 0.0
+	var to: Vector3 = _target.aim_point() - head_point()
+	return atan2(to.y, Vector2(to.x, to.z).length())
+
+
 func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta

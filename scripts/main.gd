@@ -139,6 +139,22 @@ var _pause_menu: CanvasLayer
 var _hud: CanvasLayer
 var _spectator: Camera3D
 var _spectated: Node3D
+## How you watch an ally: from behind, turning with them; turning round them as
+## you like; or through their eyes. Kept from one death (and game) to the next.
+enum View { BEHIND, AROUND, EYES }
+const VIEW_NAMES: Array[String] = ["caméra fixe", "caméra libre", "première personne"]
+const VIEW_DISTANCE := 3.3
+const VIEW_PITCH := -0.245
+static var _view := View.BEHIND
+## Where the spectator camera looks (yaw, pitch), the smoothed place of the ally, and how far back it is.
+var _view_angles := Vector2.ZERO
+var _view_place := Vector3.INF
+var _view_back := VIEW_DISTANCE
+## Through their eyes: their weapon in front of the camera (its kind and colour
+## in _view_gun_of), and the parts of them left out of the picture: [part, its layers].
+var _view_gun: Node3D
+var _view_gun_of := []
+var _unseen: Array[Array] = []
 var _phase := Phase.FREEZE
 var _timer := 0.0
 var _round := 0
@@ -227,7 +243,7 @@ func _ready() -> void:
 	_spawn_player()
 	_spectator = Camera3D.new()
 	_spectator.fov = 80.0
-	_spectator.cull_mask &= ~PlayerScript.Models.VIEW_LAYER
+	_spectator.cull_mask &= ~(PlayerScript.Models.VIEW_LAYER | PlayerScript.Models.BODY_LAYER)
 	add_child(_spectator)
 	_minimap = MinimapScript.new()
 	_minimap.level = _level
@@ -420,7 +436,7 @@ func _process(delta: float) -> void:
 		_update_bomb_hud()
 	elif not _flags.is_empty():
 		_update_flag_hud()
-	_update_spectator()
+	_update_spectator(delta)
 	var eyes := get_viewport().get_camera_3d()
 	_hud.set_smoke(Smoke.thickness_at(get_tree(), eyes.global_position) if eyes else 0.0)
 	_update_shop(delta)
@@ -502,9 +518,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		_orders_left = ORDERS_TIME
 		_radio_open = true
 		Sfx.play("ui_press")
-	# Dead: a click switches to the next living ally.
-	if _spectator.current and event.is_action_pressed("fire"):
-		_spectate_next()
+	# Dead: a click switches to the next living ally (right click: the one
+	# before), the jump key changes the view, the mouse turns round them.
+	if _spectator.current and not _player.is_alive():
+		if event.is_action_pressed("fire"):
+			_spectate_next()
+		elif event.is_action_pressed("aim"):
+			_spectate_next(-1)
+		elif event.is_action_pressed("jump") and is_instance_valid(_spectated):
+			_view = ((_view + 1) % View.size()) as View
+			_view_back = 0.5 if _view == View.BEHIND else _view_back  # backs out of their head
+			_show_spectated()
+		elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_turn_view(event.relative * _player.mouse_sensitivity * Settings.mouse_sensitivity)
 
 
 # --- Rounds -------------------------------------------------------------------
@@ -1872,6 +1898,8 @@ func _send_snapshot() -> void:
 		if body.human:
 			pitch = body.camera.rotation.x if body == _player else body.pitch
 			crouched = body.crouched
+		else:
+			pitch = body.look_pitch()
 		var weapon: String = body.current if body.human else body.weapon
 		bodies.append_array([slot, body.global_position.x, body.global_position.y, body.global_position.z,
 			body.rotation.y, pitch, (PuppetScript.CROUCHED if crouched else 0) | (PuppetScript.SPOTTED if body.spotted_until > now else 0) \
@@ -2369,7 +2397,7 @@ func _show_my_death(killer_name: String, killer_team: int, teamkill: bool) -> vo
 
 # --- Spectating ---------------------------------------------------------------
 
-func _spectate_next() -> void:
+func _spectate_next(step := 1) -> void:
 	if _player.is_alive():
 		return
 	var allies := _alive(_player.team)
@@ -2378,22 +2406,89 @@ func _spectate_next() -> void:
 		_spectator.current = true  # keep looking from where we were
 		_hud.set_spectating(HudScript.NOBODY)
 		return
-	var index := (allies.find(_spectated) + 1) % allies.size()
-	_spectated = allies[index]
+	var at := allies.find(_spectated)
+	_spectated = allies[posmod(at + step, allies.size()) if at >= 0 else 0]
+	_view_place = Vector3.INF
+	_view_angles = Vector2(_spectated.rotation.y, VIEW_PITCH)
 	_spectator.current = true
-	_hud.set_spectating(_spectated.display_name)
+	_show_spectated()
 
 
-func _update_spectator() -> void:
-	if not _spectator.current or not is_instance_valid(_spectated):
+func _show_spectated() -> void:
+	_hud.set_spectating(_spectated.display_name, VIEW_NAMES[_view], _view == View.EYES)
+
+
+func _turn_view(amount: Vector2) -> void:
+	if _view != View.AROUND:
 		return
-	var target: Vector3 = _spectated.global_position + Vector3(0, 1.5, 0)
-	var wanted: Vector3 = _spectated.global_position + _spectated.global_basis * Vector3(0, 2.3, 3.2)
+	_view_angles.x = wrapf(_view_angles.x - amount.x, -PI, PI)
+	_view_angles.y = clampf(_view_angles.y + (amount.y if Settings.invert_y else -amount.y), -1.4, 1.2)
+
+
+func _update_spectator(delta: float) -> void:
+	for hidden in _unseen:
+		if is_instance_valid(hidden[0]):
+			hidden[0].layers = hidden[1]
+	_unseen.clear()
+	var watching := _spectator.current and is_instance_valid(_spectated)
+	if _view_gun:
+		_view_gun.visible = watching and _view == View.EYES
+	if not watching:
+		return
+	var there := _spectated.global_position
+	if not _view_place.is_finite() or _view_place.distance_to(there) > 3.0:
+		_view_place = there
+	_view_place = _view_place.lerp(there, 1.0 - exp(-delta * 25.0))
+	if _view == View.EYES:
+		_look_through_eyes(delta)
+		return
+	_spectator.fov = 80.0
+	if _view == View.BEHIND:
+		var ease_in := 1.0 - exp(-delta * 10.0)
+		_view_angles = Vector2(lerp_angle(_view_angles.x, _spectated.rotation.y, ease_in), lerpf(_view_angles.y, VIEW_PITCH, ease_in))
+	elif not _player.in_menu:
+		var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		_turn_view(stick * _player.gamepad_look_speed * Settings.stick_sensitivity * delta)
+	var target := _view_place + Vector3(0, 1.5, 0)
+	var facing := Basis.from_euler(Vector3(_view_angles.y, _view_angles.x, 0))
 	# Don't put the camera inside a wall: stop short of whatever is in the way.
-	var query := PhysicsRayQueryParameters3D.create(target, wanted)
-	query.exclude = _player.teammate_rids
+	var query := PhysicsRayQueryParameters3D.create(target, target + facing.z * (VIEW_DISTANCE + 0.3))
+	query.exclude = _player.teammate_rids + [_player.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit:
-		wanted = hit.position + (target - wanted).normalized() * 0.3
-	_spectator.global_position = _spectator.global_position.lerp(wanted, 0.2) if _spectator.global_position.distance_to(wanted) < 6.0 else wanted
-	_spectator.look_at(target)
+	var room := maxf(target.distance_to(hit.position) - 0.3, 0.1) if hit else VIEW_DISTANCE
+	_view_back = minf(lerpf(_view_back, VIEW_DISTANCE, 1.0 - exp(-delta * 8.0)), room)
+	_spectator.global_transform = Transform3D(facing, target + facing.z * _view_back)
+
+
+## The camera in the head of the ally, who is left out of the picture (but
+## keeps their shadow), with their weapon in front of it.
+func _look_through_eyes(delta: float) -> void:
+	var working: bool = _bomb != null and _bomb.worker == _spectated
+	var ease_in := 1.0 - exp(-delta * 18.0)
+	var pitch: float = _spectated.pitch if "pitch" in _spectated else _spectated.look_pitch()
+	_view_angles = Vector2(lerp_angle(_view_angles.x, _spectated.rotation.y, ease_in), lerpf(_view_angles.y, pitch, ease_in))
+	var height: float = PlayerScript.CROUCH_EYE_HEIGHT if working else _spectated.head_point().y - _spectated.global_position.y
+	_spectator.fov = Settings.fov
+	_spectator.global_transform = Transform3D(Basis.from_euler(Vector3(_view_angles.y, _view_angles.x, 0)),
+		_view_place + Vector3(0, height, 0))
+	for part: VisualInstance3D in _spectated.find_children("*", "VisualInstance3D", true, false):
+		_unseen.append([part, part.layers])
+		part.layers = PlayerScript.Models.BODY_LAYER
+
+	var kind: String = _spectated.current if "current" in _spectated else _spectated.weapon
+	if working and _bomb.carrier == _spectated:
+		kind = "bomb"
+	if _view_gun_of != [kind, _spectated.color]:
+		_view_gun_of = [kind, _spectated.color]
+		if _view_gun:
+			_view_gun.queue_free()
+		_view_gun = PlayerScript.Models.build_weapon(kind, _spectated.color)
+		_spectator.add_child(_view_gun)
+	var stats: Dictionary = PlayerScript.WEAPONS[kind]
+	_hud.set_watched_weapon(kind)
+	# Jumps back with each shot, like yours.
+	var since: float = (Time.get_ticks_msec() - int(_spectated.get_meta("shot_at", -100000))) / 1000.0
+	var kick: float = stats.get("kick", 0.0) * exp(-since * 12.0)
+	_view_gun.position = stats.rest + Vector3(0, 0, kick)
+	_view_gun.rotation = stats.get("tilt", Vector3.ZERO) + Vector3(kick * 2.0, 0, 0)
+

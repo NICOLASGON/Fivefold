@@ -199,9 +199,11 @@ func _animate(delta: float) -> void:
 		_held.visible = false
 		Models.kneel_and_type(rig, bomb.keypad_point(), global_basis.x, _anim_time)
 		return
-	rig["Torso"].rotation.x += clampf(pitch * 0.35, -0.35, 0.3)
-	var head: Node3D = rig["Head"]
-	head.rotation.x = head.get_meta("rest_x", 0.0) + clampf(pitch * 0.5, -0.6, 0.5)
+	# AI soldiers stand straight, as on the host.
+	if human:
+		rig["Torso"].rotation.x += clampf(pitch * 0.35, -0.35, 0.3)
+		var head: Node3D = rig["Head"]
+		head.rotation.x = head.get_meta("rest_x", 0.0) + clampf(pitch * 0.5, -0.6, 0.5)
 	var throw := 1.0 - _throw_left / PlayerScript.THROW_TIME if _throw_left > 0.0 else (0.0 if primed else -1.0)
 	Models.hold_weapon(rig, _held, _held_kind, throw)
 

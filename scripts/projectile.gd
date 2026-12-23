@@ -51,6 +51,7 @@ var _whistled := false
 ## all the pellets of a shotgun, spread around `shot_velocity`.
 static func shoot(by: CollisionObject3D, kind: String, stats: Dictionary, from: Vector3,
 		shot_velocity: Vector3, without_harm := false) -> void:
+	by.set_meta("shot_at", Time.get_ticks_msec())  # for those who watch through their eyes
 	var pellets: int = stats.get("pellets", 1)
 	var cone: float = stats.get("cone", 0.0)
 	var aim := Basis.looking_at(shot_velocity, Vector3.UP if absf(shot_velocity.normalized().y) < 0.99 else Vector3.RIGHT)

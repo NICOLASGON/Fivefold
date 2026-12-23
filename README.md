@@ -47,6 +47,17 @@ Ces avertissements viennent de ce que le jeu n'est pas signé par un éditeur re
 | Menu pause (reprendre, réglages, recommencer, quitter) | Échap | Start |
 | Plein écran / fenêtre (plein écran au démarrage) | F11 | |
 
+### Mode observateur
+Mort, tu regardes un allié en vie, jusqu'à ta réapparition ou la manche suivante.
+
+| Action | Clavier / souris | Manette |
+|---|---|---|
+| Changer de vue : caméra fixe derrière lui, caméra libre, première personne | Espace | A / Croix |
+| Tourner autour de lui (caméra libre) | Souris | Stick droit |
+| Allié suivant / précédent | Clic gauche / clic droit | Gâchette droite / gauche |
+
+La vue choisie est gardée d'une mort à l'autre.
+
 ## Multijoueur en réseau local
 Jusqu'à 10 joueurs (5 par équipe) sur le même réseau ; des soldats IA prennent les places libres.
 1. Sur un ordinateur : écran de départ → **Réseau local** → **Créer une partie**.
@@ -202,7 +213,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   en marchant dessus, les défenseurs ne peuvent pas la prendre.
 - Posée, elle bipe de plus en plus vite et explose au bout de 40 s (le chrono passe au rouge et affiche ce décompte) :
   personne ne survit à moins de 7 m, et elle blesse jusqu'à 15 m. Un défenseur la désamorce en restant 10 s à côté (E maintenu), 5 s avec un kit.
-- Pas de réapparition pendant la manche : un mort regarde ses alliés jusqu'à la manche suivante.
+- Pas de réapparition pendant la manche : un mort regarde ses alliés jusqu'à la manche suivante (voir Mode observateur).
 - Les attaquants gagnent si la bombe explose ou si tous les défenseurs sont morts ; les défenseurs gagnent s'ils la
   désamorcent, si tous les attaquants meurent avant qu'elle soit posée (après, il faut encore la désamorcer),
   ou si le temps s'écoule sans qu'elle soit posée.
