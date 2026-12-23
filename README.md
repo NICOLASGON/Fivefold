@@ -303,6 +303,8 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   - Mitrailleuse : 32 dégâts, ~12 balles/s, chargeur 100, réserve 100, rechargement 4,7 s, imprécise debout en rafale.
   - Scout : 75 dégâts (jamais mortel d'une balle dans le corps à pleine vie), chargeur 10, réserve 20, même lunette que le sniper.
   - Sniper : 100 dégâts, chargeur 5, réserve 10. Lunette x5 : un clic droit l'ouvre, un second la ferme.
+    Après chaque tir, il faut manœuvrer la culasse : tu sors de la lunette environ une seconde, puis elle se rouvre
+    toute seule (sauf si tu fais un clic droit entre-temps). Le Scout garde l'œil dans la lunette.
     Sans la lunette : pas de viseur et tir imprécis.
 - HUD en visière (`scripts/hud.gd`, `scripts/hud_canvas.gd`) : l'affichage est dessiné directement à l'écran,
   net au pixel, avec une inertie quand tu tournes la tête ou sautes (par pixels entiers), et des panneaux

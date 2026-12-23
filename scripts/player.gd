@@ -34,7 +34,8 @@ const ORDER: Array[String] = ["knife", "pistol", "magnum", "shotgun", "smg", "ak
 ## "run" is added at full speed; "bloom" is added by each shot of a burst, up to
 ## "bloom_max"; "pierce" is the share of the damage a vest lets through; "climb" and "drift" are the recoil (see _recoil);
 ## "pace" is how fast you move with it in hand (1 if not given), "through" how many metres of crate
-## or railing a shot goes through, and "after" the share of the damage left then; "scope": aims through one.
+## or railing a shot goes through, and "after" the share of the damage left then; "scope": aims through one;
+## "bolt": seconds to work the bolt after each shot, the eye off the scope.
 const WEAPONS := {
 	"knife": {
 		"name": "Couteau", "slot": 1, "melee": true, "damage": 55, "pierce": 0.85, "interval": 0.5, "range": 2.3,
@@ -78,7 +79,7 @@ const WEAPONS := {
 		"rest": Vector3(0.22, -0.2, -0.4),
 	},
 	"sniper": {
-		"name": "Sniper", "the": "le sniper", "slot": 3, "scope": true, "damage": 100, "pierce": 1.0, "pace": 0.84, "through": 2.5, "after": 0.8, "interval": 1.2, "speed": 900.0, "gravity": 0.0,
+		"name": "Sniper", "the": "le sniper", "slot": 3, "scope": true, "damage": 100, "pierce": 1.0, "pace": 0.84, "through": 2.5, "after": 0.8, "interval": 1.2, "bolt": 1.1, "speed": 900.0, "gravity": 0.0,
 		"magazine": 5, "reload": 2.4, "start": 10, "max": 30, "kick": 0.14, "sound": "sniper",
 		"spread": 0.06, "run": 0.12, "climb": 0.035, "rest": Vector3(0.26, -0.25, -0.5),
 	},
@@ -115,6 +116,8 @@ const THROW_SPEED := 18.0
 const THROW_TIME := 0.35
 ## Pulling the pin of a grenade and drawing the arm back.
 const PIN_TIME := 0.3
+## The shot is seen through the scope for that long before the bolt is worked.
+const BOLT_DELAY := 0.15
 const SWITCH_TIME := 0.3
 const SWING_TIME := 0.32
 const SCOPE_FOV := 18.0
@@ -198,6 +201,7 @@ var _scope_on := false
 var _spawn_position: Vector3
 var _fire_cooldown := 0.0
 var _reload_left := 0.0
+var _bolt_left := 0.0
 var _switch_left := 0.0
 var _swing_left := 0.0
 var _kick := 0.0
@@ -526,6 +530,7 @@ func reset_for_round(where: Vector3, yaw: float, fresh: bool) -> void:
 	if fresh:
 		_strip_gear()
 	_reload_left = 0.0
+	_bolt_left = 0.0
 	_scope_on = false
 	_fire_cooldown = 0.0
 	_throw_left = 0.0
@@ -705,6 +710,7 @@ func equip(kind: String) -> void:
 	if kind == current or not has(kind) or health <= 0:
 		return
 	_reload_left = 0.0  # an interrupted reload keeps the ammo where it was
+	_bolt_left = 0.0
 	_scope_on = false
 	_swing_left = 0.0
 	_throw_left = 0.0
@@ -749,17 +755,19 @@ func start_reload() -> void:
 	if not WEAPONS[current].has("reload") or is_reloading() or ammo == WEAPONS[current].magazine or reserve == 0:
 		return
 	_reload_left = WEAPONS[current].reload
+	_bolt_left = 0.0
 	_scope_on = false  # reloading takes the eye off the scope
 	ammo_changed.emit(ammo, reserve, true)
 	Sfx.play("reload_out")
 
 
 ## A rifle with a scope zooms in on a first press of the aim button (right click) and
-## back out on the next one.
+## back out on the next one. The bolt of the big sniper takes the eye off it after each
+## shot; it comes back by itself, unless the button is pressed meanwhile.
 func _update_scope(delta: float) -> void:
 	var want: bool = WEAPONS[current].has("scope") and _scope_on \
 		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
-		and not is_reloading() and _switch_left <= 0.0 and health > 0
+		and not is_reloading() and not _working_bolt() and _switch_left <= 0.0 and health > 0
 	if want != scoped:
 		scoped = want
 		scope_changed.emit(scoped)
@@ -769,6 +777,10 @@ func _update_scope(delta: float) -> void:
 		camera.fov = target_fov
 	# The rifle is out of view while looking through the scope.
 	_gun.visible = camera.fov > 45.0
+
+
+func _working_bolt() -> bool:
+	return _bolt_left > 0.0 and _bolt_left < WEAPONS[current].get("bolt", 0.0) - BOLT_DELAY
 
 
 func _update_weapon(delta: float) -> void:
@@ -816,6 +828,18 @@ func _update_weapon(delta: float) -> void:
 	if is_reloading():
 		var progress: float = 1.0 - _reload_left / WEAPONS[current].reload
 		tilt.x -= sin(progress * PI) * 0.9
+	# Bolt: the rifle rolls over and is pulled back, then pushed home.
+	if _bolt_left > 0.0:
+		var work: float = WEAPONS[current].bolt - BOLT_DELAY
+		var before := _bolt_left
+		_bolt_left = maxf(_bolt_left - delta, 0.0)
+		if before > work * 0.7 and _bolt_left <= work * 0.7:
+			Sfx.play("reload_out", 1.15)
+		elif before > work * 0.35 and _bolt_left <= work * 0.35:
+			Sfx.play("reload_in", 1.15)
+		var turn := sin(clampf(1.0 - _bolt_left / work, 0.0, 1.0) * PI)
+		offset += Vector3(-0.02, -0.03, 0.09) * turn
+		tilt += Vector3(0.1, 0.0, 0.32) * turn
 	# Switching: the new weapon rises from below the screen.
 	var draw := _switch_left / SWITCH_TIME
 	offset.y -= draw * draw * 0.3
@@ -881,6 +905,7 @@ func _try_fire() -> void:
 	ammo -= 1
 	ammo_changed.emit(ammo, reserve, false)
 	_kick += weapon.kick
+	_bolt_left = weapon.get("bolt", 0.0)
 	Sfx.play(weapon.sound)
 
 	var aim_basis := camera.global_basis
