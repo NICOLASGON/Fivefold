@@ -116,6 +116,7 @@ Cette carte a ses propres surfaces (grès, sable, bois) et sa propre lumière.
 ### Plans des cartes
 Les cartes sont entourées de bâtiments de 8 m et sur deux niveaux, décrites en ASCII dans `scripts/level.gd` (une case = 3 m) :
 `…_GROUND` pour le rez-de-chaussée, `…_UPPER` pour l'étage.
+Aucune ligne de tir ne relie les deux départs, et deux joueurs qui courent l'un vers l'autre ne peuvent pas se voir avant 3 s.
 - Rez-de-chaussée : `X` bâtiment (8 m), `#` mur (4 m), `.` sol, `m` bloc bas, `o` pilier, `c` pile de caisses physiques,
   `n` / `s` zone de départ nord / sud, `F` / `f` base du drapeau rouge / bleu, `A` / `B` sites de bombe.
 - Chemin de fer (`scripts/train.gd`) : `=` voie, `p` quai (1 m), `M` / `C` / `O` bloc, caisses, pilier sur un quai, `^ v < >` rampe vers un quai,
