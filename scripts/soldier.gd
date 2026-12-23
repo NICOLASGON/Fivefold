@@ -323,7 +323,7 @@ func _perceive() -> void:
 	if best:
 		if best != _target:
 			# New target: it takes a moment to react (longer through a scope).
-			_reaction = (randf_range(0.6, 0.95) if weapon == "sniper" else randf_range(0.3, 0.6)) * skill.reaction
+			_reaction = (randf_range(0.6, 0.95) if _has_scope() else randf_range(0.3, 0.6)) * skill.reaction
 		if _now() - intel_time[team] > INTEL_AGE:
 			radio.emit(self, "enemy", best.global_position)  # news to the others
 		_target = best
@@ -386,7 +386,7 @@ func _face(point: Vector3) -> void:
 
 ## In a fight: strafe from side to side (snipers hold still), close in from far away.
 func _combat_move(delta: float) -> void:
-	if weapon == "sniper":
+	if _has_scope():
 		return
 	var close := weapon == "shotgun"
 	_strafe_time -= delta
@@ -982,6 +982,10 @@ func _throw_velocity(from: Vector3, to: Vector3) -> Vector3:
 
 # ---------------------------------------------------------------- weapons ----
 
+func _has_scope() -> bool:
+	return PlayerScript.WEAPONS[weapon].has("scope")
+
+
 func _try_fire() -> void:
 	if _reaction > 0.0 or _fire_cooldown > 0.0 or _reload_left > 0.0:
 		return
@@ -1008,12 +1012,21 @@ func _try_fire() -> void:
 				_fire_cooldown = randf_range(0.55, 0.95)
 			else:
 				_fire_cooldown = stats.interval
+		"machinegun":
+			_burst_left -= 1
+			if _burst_left <= 0:
+				_burst_left = randi_range(5, 9)
+				_fire_cooldown = randf_range(0.5, 0.9)
+			else:
+				_fire_cooldown = stats.interval
 		"shotgun":
 			_fire_cooldown = randf_range(1.0, 1.4)
 		"magnum":
 			_fire_cooldown = randf_range(0.5, 0.85)
 		"sniper":
 			_fire_cooldown = randf_range(1.6, 2.4)
+		"scout":
+			_fire_cooldown = randf_range(1.4, 2.1)
 		_:
 			_fire_cooldown = randf_range(0.3, 0.55)
 	if _fire_cooldown > stats.interval:
@@ -1028,7 +1041,7 @@ func _try_fire() -> void:
 		error *= 1.5
 	# Its aim trails behind someone who moves, more so from far away.
 	var trail: float = distance * TRAIL * 2.0 * randf() * skill.trail
-	if weapon == "sniper":
+	if _has_scope():
 		error *= 0.35
 		trail *= 0.35
 	if Vector2(velocity.x, velocity.z).length() > 3.0:

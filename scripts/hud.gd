@@ -7,6 +7,7 @@ extends CanvasLayer
 
 const CrosshairScript := preload("res://scripts/crosshair.gd")
 const ScopeScript := preload("res://scripts/scope.gd")
+const PlayerScript := preload("res://scripts/player.gd")
 const CanvasScript := preload("res://scripts/hud_canvas.gd")
 
 ## For set_spectating(): dead, with no living ally to watch.
@@ -159,10 +160,10 @@ func attach(control: Control) -> void:
 	_canvas.add_child(control)
 
 
-## The sniper has no crosshair: without the scope you aim blind, through the
+## The rifles with a scope have no crosshair: without the scope you aim blind, through the
 ## scope its reticle does the job.
 func set_weapon(kind: String) -> void:
-	_crosshair.show_cross = kind != "sniper" and kind != "bomb"
+	_crosshair.show_cross = kind != "bomb" and not PlayerScript.WEAPONS[kind].has("scope")
 	_canvas.weapon = kind
 
 

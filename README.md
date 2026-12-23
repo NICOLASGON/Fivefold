@@ -42,7 +42,7 @@ Ces avertissements viennent de ce que le jeu n'est pas signé par un éditeur re
 | Bombe en main, quand tu la portes | 6 (touche § ou - en AZERTY) | |
 | Poser la bombe (maintenir, sans bouger) | Tir avec la bombe en main, ou E | B / Rond |
 | Désamorcer la bombe (maintenir, sans bouger ni tirer) | E | B / Rond |
-| Lunette du sniper (on / off) | Clic droit | Gâchette gauche |
+| Lunette du sniper et du Scout (on / off) | Clic droit | Gâchette gauche |
 | Couteau / Pistolet / Arme principale | 1 / 2 / 3 ou 4 (touches & é " ' en AZERTY), molette | RB (couteau), Y (arme suivante) |
 | Menu pause (reprendre, réglages, recommencer, quitter) | Échap | Start |
 | Plein écran / fenêtre (plein écran au démarrage) | F11 | |
@@ -101,8 +101,8 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
   vers le haut, et un anneau blanc autour de ceux qui sont à l'étage.
 
 ## Armes
-- Couteau (1), pistolet ou magnum (2), arme principale (3 ou 4) : fusil à pompe, mitraillette, AK-47, M4
-  ou sniper (lunette au clic droit). On ne prend en main que ce qu'on possède.
+- Couteau (1), pistolet ou magnum (2), arme principale (3 ou 4) : fusil à pompe, mitraillette, AK-47, M4,
+  sniper, Scout (lunette au clic droit) ou mitrailleuse. On ne prend en main que ce qu'on possède.
 - Grenades (5 ou G, encore pour passer à la suivante) : explosive, flash, fumigène. Le tir la lance là où tu
   regardes (plus loin en visant haut) ; elle rebondit, roule un peu. L'explosive part au bout de 2,2 s : mortelle à 2 m,
   blessante jusqu'à 7 m, sauf derrière un mur. Elle épargne tes coéquipiers, pas toi. Après la dernière, tu reprends ton arme.
@@ -133,6 +133,8 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 | AK-47 | 2 500 $ | |
 | M4 | 3 100 $ | |
 | Sniper | 4 750 $ | |
+| Scout | 2 750 $ | |
+| Mitrailleuse | 5 750 $ | |
 | Gilet | 650 $ | 100 points, s'use en encaissant |
 | Gilet et casque | 1 000 $ | 350 $ si ton gilet est intact |
 | Kit de désamorçage | 200 $ | Défenseurs, mode Bombe |
@@ -145,7 +147,8 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   chaque réapparition. Le jeu continue derrière. Elle se ferme seule quand tu ne peux plus acheter.
 - Gilet : il arrête une part des dégâts qui dépend de l'arme (`pierce` dans `scripts/player.gd` : 15 à 50 %, rien contre
   le sniper) et perd un point pour deux arrêtés. Casque : tant qu'il reste du gilet, une balle à la tête fait quatre fois
-  ses dégâts au lieu de tuer ; on survit au pistolet, à la mitraillette et au M4, pas à l'AK-47, au magnum ni au sniper.
+  ses dégâts au lieu de tuer ; on survit au pistolet, à la mitraillette et au M4, pas aux autres armes à balles puissantes
+  (AK-47, magnum, mitrailleuse, Scout, sniper).
 - Flash : aveugle les adversaires (et toi) qui la voient éclater, jusqu'à 26 m ; un mur, de la fumée ou tourner le dos protègent.
   Les soldats IA aveuglés titubent sans tirer. Fumigène (`scripts/smoke.gd`) : un nuage de 7 m de rayon et 5 m de haut pendant 15 s ;
   personne ne voit au travers, soldats IA compris, mais les balles passent.
@@ -255,10 +258,11 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - 100 points de vie pour tout le monde. Tir à la tête : mortel sans casque. Ventre : dégâts × 1,25. Jambes : × 0,75,
   mais le gilet ne les protège pas (`ZONE_DAMAGE` dans `scripts/economy.gd`). Un plomb ou une explosion
   ne compte jamais comme un tir à la tête.
-- Tirs à travers les obstacles (`through` et `after` dans `scripts/player.gd`) : l'AK-47, le M4 et le magnum traversent une caisse
+- Tirs à travers les obstacles (`through` et `after` dans `scripts/player.gd`) : l'AK-47, le M4, le magnum, le Scout et la mitrailleuse traversent une caisse
   ou un garde-corps, le sniper deux caisses, la mitraillette seulement un garde-corps ; le pistolet et le fusil à pompe rien.
   La balle y perd de 20 à 60 % de sa force à chaque fois, et ne tue plus d'office à la tête. Les murs et les blocs arrêtent tout.
-- Vitesse selon l'arme en main, soldats IA compris (`pace`) : fusil à pompe et M4 92 %, AK-47 88 %, sniper 84 %, les autres 100 %.
+- Vitesse selon l'arme en main, soldats IA compris (`pace`) : fusil à pompe et M4 92 %, AK-47 88 %, sniper 84 %, mitrailleuse 76 %,
+  les autres 100 %, Scout compris.
 - Précision : bien viser demande de s'arrêter. Courir ou sauter ouvre beaucoup le tir, marcher un peu, un genou à terre
   le resserre. Chaque balle d'une rafale ajoute de la dispersion et tire la visée vers le haut, puis de gauche à droite,
   toujours de la même façon ; tout revient en place après la rafale. Le réticule s'ouvre jusqu'où la balle peut aller.
@@ -281,6 +285,8 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   - AK-47 : 34 dégâts, 10 balles/s, chargeur 30, réserve 60, fort recul.
   - M4 : 26 dégâts, 11 balles/s, chargeur 30, réserve 60, plus précis et recul léger.
   - Mitraillette : 15 dégâts, ~13 balles/s, chargeur 30, réserve 90, légère dispersion.
+  - Mitrailleuse : 32 dégâts, ~12 balles/s, chargeur 100, réserve 100, rechargement 4,7 s, imprécise debout en rafale.
+  - Scout : 75 dégâts (jamais mortel d'une balle dans le corps à pleine vie), chargeur 10, réserve 20, même lunette que le sniper.
   - Sniper : 100 dégâts, chargeur 5, réserve 10. Lunette x5 : un clic droit l'ouvre, un second la ferme.
     Sans la lunette : pas de viseur et tir imprécis.
 - HUD en visière (`scripts/hud.gd`, `scripts/hud_canvas.gd`) : l'affichage est dessiné directement à l'écran,
@@ -339,7 +345,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   ou sites de bombe et bombe, joueur.
 - `scripts/models.gd` — modèles 3D : assemblage des armes et des mains, prises en main, équipement de la boutique.
 - `scripts/weapon_body.gd` — armes, grenades et bombe : maillages et textures Blender (`assets/weapons`), couleurs des lumières.
-- `tools/weapons/` — script Blender qui modélise les armes et la bombe, cuit leurs textures et les exporte, en deux lots (`guns`, `gear`) :
+- `tools/weapons/` — script Blender qui modélise les armes et la bombe, cuit leurs textures et les exporte, en trois lots (`guns`, `gear`, `support`) :
   `blender --background --factory-startup --python tools/weapons/build_arsenal.py -- guns`.
 - `scripts/gait.gd` — démarche des soldats : pas chassés, course, recul, marche accroupie, saut (chaque pied vise un point au sol).
 - `scripts/soldier_body.gd` — corps des soldats : maillages et textures Blender (`assets/characters`) posés sur les pivots animés.
@@ -351,7 +357,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   l'arme leur échappe des mains et tombe à plat sur le sol, à côté du corps.
 - `scripts/weapon_icons.gd` — silhouettes des armes pour le fil des éliminations.
 - `scripts/crosshair.gd` — réticule.
-- `scripts/scope.gd` — vue à travers la lunette du sniper.
+- `scripts/scope.gd` — vue à travers la lunette du sniper et du Scout.
 - `scripts/surfaces.gd` + `shaders/surface.gdshader` — matériaux procéduraux (sans fichier de texture) :
   béton en panneaux, dalles de sol avec zones humides, tôle striée avec bandes de danger,
   métal peint riveté, caisses en bois peint.

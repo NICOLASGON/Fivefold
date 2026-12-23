@@ -30,6 +30,8 @@ const VOLUMES := {
 	"shotgun": -4.0,
 	"ak47": -7.0,
 	"m4": -9.0,
+	"scout": -6.0,
+	"machinegun": -7.0,
 	"knife_swing": -8.0,
 	"knife_hit": -4.0,
 	"switch": -8.0,
@@ -89,6 +91,8 @@ func _ready() -> void:
 	_register("shotgun", _make_shotgun())
 	_register("ak47", _make_gun(0.24, 170.0, 48.0, 34.0, 18.0, 0.45))
 	_register("m4", _make_gun(0.18, 230.0, 75.0, 46.0, 26.0, 0.3))
+	_register("scout", _make_gun(0.45, 190.0, 45.0, 40.0, 13.0, 0.6))
+	_register("machinegun", _make_gun(0.26, 140.0, 40.0, 28.0, 17.0, 0.55))
 	_register("knife_swing", _make_whoosh())
 	_register("knife_hit", _make_knife_hit())
 	_register("switch", _make_click(0.05, 1400.0))

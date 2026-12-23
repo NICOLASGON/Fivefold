@@ -3,8 +3,8 @@ their textures and exports them.
 
     blender --background --factory-startup --python tools/weapons/build_arsenal.py -- SET [options]
 
-    SET             guns or gear (see SETS in arsenal.py); each has its own
-                    files, so both can be built at the same time
+    SET             guns, gear or support (see SETS in arsenal.py); each has its own
+                    files, so they can be built at the same time
     --only NAMES    only these ones, separated by commas (for previews)
     --preview DIR   only renders pictures into DIR (fast, writes nothing else)
 
@@ -71,7 +71,7 @@ def preview(folder, parts):
         corners = [obj.matrix_world @ v.co for obj in objects for v in obj.data.vertices]
         low = Vector([min(c[k] for c in corners) for k in range(3)])
         high = Vector([max(c[k] for c in corners) for k in range(3)])
-        for name, way in (("side", (1, 0, 0)), ("angle", (-0.75, 0.5, 0.55) if piece in arsenal.SETS["guns"] else (0.5, 0.9, 0.8))):
+        for name, way in (("side", (1, 0, 0)), ("angle", (-0.75, 0.5, 0.55) if piece not in arsenal.SETS["gear"] else (0.5, 0.9, 0.8))):
             way = kit.to_blender(way).normalized()
             turn = way.to_track_quat("Z", "Y")
             camera.rotation_euler = turn.to_euler()

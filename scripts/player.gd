@@ -28,13 +28,13 @@ signal fired(kind: String, from: Vector3, velocity: Vector3)
 
 ## In the order of their keys ("slot"; a main weapon answers to 3 and 4). The
 ## main weapons, the magnum and the grenades only once bought (see economy.gd), the bomb only while you carry it.
-const ORDER: Array[String] = ["knife", "pistol", "magnum", "shotgun", "smg", "ak47", "m4", "sniper",
+const ORDER: Array[String] = ["knife", "pistol", "magnum", "shotgun", "smg", "ak47", "m4", "sniper", "scout", "machinegun",
 	"grenade", "flash", "smoke", "bomb"]
 ## How they shoot (angles in radians): "spread" standing still, first shot;
 ## "run" is added at full speed; "bloom" is added by each shot of a burst, up to
 ## "bloom_max"; "pierce" is the share of the damage a vest lets through; "climb" and "drift" are the recoil (see _recoil);
 ## "pace" is how fast you move with it in hand (1 if not given), "through" how many metres of crate
-## or railing a shot goes through, and "after" the share of the damage left then.
+## or railing a shot goes through, and "after" the share of the damage left then; "scope": aims through one.
 const WEAPONS := {
 	"knife": {
 		"name": "Couteau", "slot": 1, "melee": true, "damage": 55, "pierce": 0.85, "interval": 0.5, "range": 2.3,
@@ -78,9 +78,22 @@ const WEAPONS := {
 		"rest": Vector3(0.22, -0.2, -0.4),
 	},
 	"sniper": {
-		"name": "Sniper", "the": "le sniper", "slot": 3, "damage": 100, "pierce": 1.0, "pace": 0.84, "through": 2.5, "after": 0.8, "interval": 1.2, "speed": 900.0, "gravity": 0.0,
+		"name": "Sniper", "the": "le sniper", "slot": 3, "scope": true, "damage": 100, "pierce": 1.0, "pace": 0.84, "through": 2.5, "after": 0.8, "interval": 1.2, "speed": 900.0, "gravity": 0.0,
 		"magazine": 5, "reload": 2.4, "start": 10, "max": 30, "kick": 0.14, "sound": "sniper",
 		"spread": 0.06, "run": 0.12, "climb": 0.035, "rest": Vector3(0.26, -0.25, -0.5),
+	},
+	# Light and cheap, but it takes two shots in the body (never 100 damage, even in the belly).
+	"scout": {
+		"name": "Scout", "the": "le Scout", "slot": 3, "scope": true, "damage": 75, "pierce": 0.85, "through": 1.5, "after": 0.65, "interval": 1.1, "speed": 850.0, "gravity": 0.0,
+		"magazine": 10, "reload": 2.0, "start": 20, "max": 60, "kick": 0.09, "sound": "scout",
+		"spread": 0.045, "run": 0.08, "climb": 0.02, "rest": Vector3(0.25, -0.235, -0.47),
+	},
+	# To hold a passage: fire that lasts, slow to carry and to reload, best on one knee.
+	"machinegun": {
+		"name": "Mitrailleuse", "the": "la mitrailleuse", "slot": 3, "damage": 32, "pierce": 0.8, "pace": 0.76, "through": 1.8, "after": 0.65, "interval": 0.085, "speed": 800.0, "gravity": 0.1,
+		"magazine": 100, "reload": 4.7, "start": 100, "max": 200, "kick": 0.035, "sound": "machinegun",
+		"spread": 0.007, "run": 0.1, "bloom": 0.0035, "bloom_max": 0.045, "climb": 0.0085, "drift": 0.03,
+		"rest": Vector3(0.25, -0.24, -0.44),
 	},
 	"grenade": {
 		"name": "Grenade", "slot": 5, "throw": true, "interval": 0.8, "magazine": 2, "start": 0,
@@ -268,7 +281,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		for key in range(1, 7):
 			if event.is_action_pressed("weapon_%d" % key):
 				_equip_slot(3 if key == 4 else key)
-		if event.is_action_pressed("aim") and current == "sniper":
+		if event.is_action_pressed("aim") and WEAPONS[current].has("scope"):
 			_scope_on = not _scope_on and not is_reloading()
 		if event.is_action_pressed("weapon_next"):
 			_cycle(1)
@@ -715,10 +728,10 @@ func start_reload() -> void:
 	Sfx.play("reload_out")
 
 
-## The sniper zooms in on a first press of the aim button (right click) and
+## A rifle with a scope zooms in on a first press of the aim button (right click) and
 ## back out on the next one.
 func _update_scope(delta: float) -> void:
-	var want := current == "sniper" and _scope_on \
+	var want: bool = WEAPONS[current].has("scope") and _scope_on \
 		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
 		and not is_reloading() and _switch_left <= 0.0 and health > 0
 	if want != scoped:

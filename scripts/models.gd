@@ -44,6 +44,8 @@ const HOLD := {
 	"m4": {"at": Vector3(0.08, 0.3, -0.16), "support": Vector3(0.0, 0.02, -0.32)},
 	"smg": {"at": Vector3(0.08, 0.28, -0.24), "support": Vector3(0.0, -0.035, -0.17)},
 	"sniper": {"at": Vector3(0.08, 0.3, -0.16), "support": Vector3(0.0, -0.02, -0.3)},
+	"scout": {"at": Vector3(0.08, 0.3, -0.16), "support": Vector3(0.0, -0.005, -0.32)},
+	"machinegun": {"at": Vector3(0.08, 0.27, -0.16), "support": Vector3(0.0, -0.02, -0.4)},
 	"bomb": {"at": Vector3(0.12, 0.26, -0.34), "support": Vector3(-0.22, 0.0, 0.0)},
 }
 

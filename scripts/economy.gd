@@ -48,6 +48,8 @@ const ITEMS := {
 	"ak47": {"price": 2500, "main": true, "text": "Puissant, fort recul"},
 	"m4": {"price": 3100, "main": true, "text": "Précis, recul léger"},
 	"sniper": {"price": 4750, "main": true, "text": "Lunette, tue en une balle"},
+	"scout": {"price": 2750, "main": true, "text": "Lunette, léger et mobile"},
+	"machinegun": {"price": 5750, "main": true, "text": "Cent balles, mais très lourde"},
 	"vest": {"price": 650, "gear": true, "name": "Gilet", "text": "Encaisse une partie des dégâts"},
 	"helmet": {"price": 1000, "gear": true, "name": "Gilet et casque", "text": "Peut sauver d'un tir à la tête"},
 	"kit": {"price": 200, "gear": true, "name": "Kit de désamorçage", "text": "Désamorce en 5 s au lieu de 10"},
@@ -158,7 +160,7 @@ static func loss_reward(lost_in_a_row: int) -> int:
 ## vest, grenades and (defending against the bomb) a kit with what is left.
 static func shop_for_soldier(purse: Dictionary, defending := false) -> void:
 	if purse.main == "":
-		for choice: Array in [["sniper", 0.2], ["m4", 0.5], ["ak47", 0.7], ["shotgun", 0.35], ["smg", 1.0]]:
+		for choice: Array in [["machinegun", 0.15], ["sniper", 0.2], ["m4", 0.5], ["scout", 0.15], ["ak47", 0.7], ["shotgun", 0.35], ["smg", 1.0]]:
 			if randf() < choice[1] and buy(purse, choice[0]):
 				break
 	if purse.main == "" and purse.side == "pistol" and randf() < 0.3:

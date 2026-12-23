@@ -17,7 +17,7 @@ func _init() -> void:
 	_line("Pas silencieux", ["Maj"], ["Stick à moitié"])
 	_line("S'agenouiller", ["Ctrl", Kit.key_name(KEY_C)], ["Clic stick gauche"])
 	_line("Tirer", ["Clic gauche"], ["RT"])
-	_line("Lunette du sniper", ["Clic droit"], ["LT"])
+	_line("Lunette (sniper, Scout)", ["Clic droit"], ["LT"])
 	_line("Recharger", [Kit.key_name(KEY_R)], ["X"])
 	_line("Poser, désamorcer", [Kit.key_name(KEY_E)], ["B"])
 	_line("Acheter", [Kit.key_name(KEY_B)], ["Croix haut"])

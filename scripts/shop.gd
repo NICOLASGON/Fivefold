@@ -95,7 +95,7 @@ func _ready() -> void:
 		_tabs.append(tab)
 		var rows := Kit.column(6)
 		# As tall as the longest page, so the panel doesn't jump.
-		rows.custom_minimum_size.y = 7 * 58 + 6 * 6
+		rows.custom_minimum_size.y = 8 * 58 + 7 * 6
 		box.add_child(rows)
 		_pages.append(rows)
 	for item: String in Economy.ITEMS:
