@@ -1259,7 +1259,8 @@ func _update_bomb_hud() -> void:
 	_hud.set_carrying(strip, "bomb", bar)
 	if _phase != Phase.MENU:
 		_hud.set_alive(_alive(0).size(), _alive(1).size())
-	_bomb.set_marker_visible(attacking or _bomb.state == BombScript.State.PLANTED)
+	# Not over the head of its carrier: the line under the score names them.
+	_bomb.set_marker_visible(_bomb.state == BombScript.State.PLANTED or (attacking and _bomb.state != BombScript.State.CARRIED))
 
 
 ## Seen by you: red soldiers in your view with a clear line of sight show on the minimap.

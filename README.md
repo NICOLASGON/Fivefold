@@ -220,8 +220,8 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - Les attaquants gagnent si la bombe explose ou si tous les défenseurs sont morts ; les défenseurs gagnent s'ils la
   désamorcent, si tous les attaquants meurent avant qu'elle soit posée (après, il faut encore la désamorcer),
   ou si le temps s'écoule sans qu'elle soit posée.
-- Les attaquants voient sur la minicarte où est la bombe ; les défenseurs seulement une fois posée. Une icône flotte
-  au-dessus de la bombe, cachée par les murs comme les lettres des sites.
+- Les attaquants voient sur la minicarte où est la bombe ; les défenseurs seulement une fois posée. Au sol ou posée, une icône
+  flotte au-dessus de la bombe, cachée par les murs comme les lettres des sites.
 - Le porteur a la bombe fixée sur son sac à dos noir.
 - Pendant la pose, la bombe grésille : un bourdonnement électrique grave, à intervalles irréguliers, qui monte peu
   à peu à mesure qu'elle s'arme ; pendant le désamorçage, on entend les clics des outils.
