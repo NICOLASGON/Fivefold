@@ -96,6 +96,8 @@ static func _bare_weapon(kind: String, color: Color) -> Node3D:
 	if kind in ["grenade", "flash", "smoke"]:
 		gun.position = Vector3(0, -0.035, -0.01)  # in the fist
 	root.set_meta("paint", WeaponBody.dress(gun, kind, color))
+	if kind in ["grenade", "flash", "smoke"]:
+		WeaponBody.part_pin(gun, kind)
 	var muzzle := Marker3D.new()
 	muzzle.name = "Muzzle"
 	muzzle.position = WeaponBody.MUZZLES[kind]

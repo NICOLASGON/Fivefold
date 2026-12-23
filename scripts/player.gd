@@ -113,6 +113,8 @@ const WEAPONS := {
 }
 const THROW_SPEED := 18.0
 const THROW_TIME := 0.35
+## Pulling the pin of a grenade and drawing the arm back.
+const PIN_TIME := 0.3
 const SWITCH_TIME := 0.3
 const SWING_TIME := 0.32
 const SCOPE_FOV := 18.0
@@ -186,6 +188,9 @@ var ammo: int:
 var reserve: int:
 	get: return _reserve.get(current, 0)
 	set(value): _reserve[current] = value
+## Grenade in hand with its pin out: thrown when you let go of the trigger. Its
+## fuse only starts then, so it can be held as long as you like.
+var primed := false
 var scoped := false
 ## Scope toggled on/off by the aim button (right click), sniper only.
 var _scope_on := false
@@ -212,6 +217,8 @@ var _muzzle: Marker3D
 ## The weapon to go back to after the last grenade or the bomb.
 var _previous := "pistol"
 var _throw_left := 0.0
+## How far the arm is drawn back with the pin out, 0 to 1.
+var _wind := 0.0
 var _out_of_grenades := false
 ## Typing on the bomb's keypad: the key under the finger and the time left on it.
 var _finger: Node3D
@@ -270,6 +277,13 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## The game stops, or the window is left: the trigger is no longer followed, so
+## the pin goes back in rather than the grenade leaving by itself.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		primed = false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# Slower look while zoomed in, so aiming stays precise.
@@ -317,7 +331,10 @@ func _physics_process(delta: float) -> void:
 
 	if Input.is_action_just_pressed("reload") and not in_menu:
 		start_reload()
-	if Input.is_action_pressed("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not frozen and not busy:
+	var can_fire := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not frozen and not busy
+	if primed:
+		_hold_grenade(can_fire, delta)
+	elif can_fire and Input.is_action_pressed("fire"):
 		_try_fire()
 	_update_scope(delta)
 	_update_weapon(delta)
@@ -424,7 +441,7 @@ func _animate_body(delta: float) -> void:
 	rig["Torso"].rotation.x += clampf(pitch * 0.35, -0.35, 0.3)
 	var head: Node3D = rig["Head"]
 	head.rotation.x = head.get_meta("rest_x", 0.0) + clampf(pitch * 0.5, -0.6, 0.5)
-	var throw := 1.0 - _throw_left / THROW_TIME if _throw_left > 0.0 else -1.0
+	var throw := 1.0 - _throw_left / THROW_TIME if _throw_left > 0.0 else (0.0 if primed else -1.0)
 	Models.hold_weapon(rig, _held, _held_kind, throw)
 
 
@@ -512,6 +529,8 @@ func reset_for_round(where: Vector3, yaw: float, fresh: bool) -> void:
 	_scope_on = false
 	_fire_cooldown = 0.0
 	_throw_left = 0.0
+	primed = false
+	_wind = 0.0
 	_out_of_grenades = false
 	if not has(current) or (fresh and current != "pistol"):
 		equip(_fallback())
@@ -600,7 +619,7 @@ func receive(item: String) -> void:
 			sidearm = item
 			_ammo[item] = WEAPONS[item].magazine
 			_reserve[item] = WEAPONS[item].start
-			if current != "bomb":
+			if current != "bomb" and not primed:
 				equip(item)
 		_:
 			take_weapon(item, WEAPONS[item].magazine, WEAPONS[item].start)
@@ -610,14 +629,14 @@ func receive(item: String) -> void:
 
 
 ## A main weapon, bought or picked up, in place of the one you had. It goes
-## straight to your hands, unless they are on the bomb.
+## straight to your hands, unless they are on the bomb or a grenade without its pin.
 func take_weapon(kind: String, in_magazine: int, in_reserve: int) -> void:
 	if current == main_weapon:
 		_reload_left = 0.0
 	main_weapon = kind
 	_ammo[kind] = in_magazine
 	_reserve[kind] = in_reserve
-	if current != "bomb":
+	if current != "bomb" and not primed:
 		equip(kind)
 	slots_changed.emit(slots())
 	_emit_ammo()
@@ -661,7 +680,10 @@ func set_gear(new_armor: int, new_helmet: bool, new_kit: bool) -> void:
 
 
 ## Your weapon of that key; pressed again, the next one (the grenades share a key).
+## Not with a grenade's pin out: it has to be thrown first.
 func _equip_slot(wanted: int) -> void:
+	if primed:
+		return
 	var kinds := slots().filter(func(kind: String) -> bool: return WEAPONS[kind].slot == wanted)
 	if not kinds.is_empty():
 		equip(kinds[(kinds.find(current) + 1) % kinds.size()])
@@ -669,6 +691,8 @@ func _equip_slot(wanted: int) -> void:
 
 ## Next (or previous) weapon that can be taken in hand.
 func _cycle(step: int) -> void:
+	if primed:
+		return
 	var at := ORDER.find(current)
 	for i in ORDER.size():
 		at = (at + step + ORDER.size()) % ORDER.size()
@@ -684,6 +708,8 @@ func equip(kind: String) -> void:
 	_scope_on = false
 	_swing_left = 0.0
 	_throw_left = 0.0
+	primed = false
+	_wind = 0.0
 	if not WEAPONS[current].has("throw") and current != "bomb":
 		_previous = current
 	current = kind
@@ -761,6 +787,16 @@ func _update_weapon(delta: float) -> void:
 
 	var offset := Vector3.ZERO
 	var tilt := Vector3.ZERO
+	# Grenade with its pin out: held up, arm drawn back.
+	if not primed:
+		_wind = move_toward(_wind, 0.0, delta / 0.12)
+	if WEAPONS[current].has("throw"):
+		var back := smoothstep(0.0, 1.0, _wind)
+		offset += Vector3(0.03, 0.09, 0.07) * back
+		tilt.x += 0.35 * back
+		var pin: Node3D = _gun.get_node("Gun/Pin")
+		pin.visible = _wind < 1.0 if primed else _throw_left <= 0.0
+		pin.position = Vector3(-0.16, -0.02, 0.03) * (back if primed else 0.0)
 	# Grenade: thrown overarm, the hand swings forward and comes back.
 	if _throw_left > 0.0:
 		_throw_left = maxf(_throw_left - delta, 0.0)
@@ -823,7 +859,10 @@ func _try_fire() -> void:
 	if _fire_cooldown > 0.0 or _switch_left > 0.0 or current == "bomb":
 		return
 	if WEAPONS[current].has("throw"):
-		_throw_grenade()
+		if ammo > 0:
+			primed = true
+			_wind = 0.0
+			Sfx.play("pin")
 		return
 	if is_melee():
 		_knife_attack()
@@ -906,6 +945,19 @@ func _settle_aim() -> void:
 	_heat = 0.0
 	_unsteady = 0.0
 	_punch = Vector2.ZERO
+
+
+## Pin out: the grenade stays in hand while the trigger is held, and leaves when
+## it is released (after a quick click, once the arm is back). If you can no
+## longer throw (menu, shop, bomb, end of the round), the pin goes back in.
+func _hold_grenade(can_throw: bool, delta: float) -> void:
+	if not can_throw:
+		primed = false
+		return
+	_wind = minf(_wind + delta / PIN_TIME, 1.0)
+	if _wind >= 1.0 and not Input.is_action_pressed("fire"):
+		primed = false
+		_throw_grenade()
 
 
 ## Throws a grenade where you look (a little upwards), taking some of your
@@ -1011,6 +1063,7 @@ func set_health(value: int, attacker: Node3D = null, headshot := false) -> void:
 	health_changed.emit(health, max_health)
 	Sfx.play("hurt")
 	if health == 0:
+		primed = false
 		_leave_corpse(attacker)
 		set_physics_process(false)
 		set_process_unhandled_input(false)

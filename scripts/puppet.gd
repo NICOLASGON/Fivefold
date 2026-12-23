@@ -22,7 +22,7 @@ const DELAY := 0.07
 ## Farther than this between two positions, it jumps instead of sliding.
 const JUMP := 4.0
 
-enum { CROUCHED = 1, SPOTTED = 2, USING = 4 }
+enum { CROUCHED = 1, SPOTTED = 2, USING = 4, PRIMED = 8 }
 
 var slot := -1
 ## Host: the player's peer id (0 for an AI soldier shown on a client).
@@ -65,6 +65,8 @@ var _collision: CollisionShape3D
 var _crouch := 0.0
 var _anim_time := 0.0
 var _throw_left := 0.0
+## Holds a grenade with its pin out (see player.gd).
+var primed := false
 var _footsteps := Footsteps.new()
 var _flash_left := 0.0
 var _velocity := Vector3.ZERO
@@ -118,6 +120,7 @@ func follow(time: float, at: Vector3, yaw: float, new_pitch: float, flags: int, 
 		_path.pop_front()
 	_set_crouched(flags & CROUCHED != 0)
 	using = flags & USING != 0
+	primed = flags & PRIMED != 0
 	if weapon >= 0 and weapon < PlayerScript.ORDER.size():
 		current = PlayerScript.ORDER[weapon]
 		_hold(current)
@@ -199,7 +202,7 @@ func _animate(delta: float) -> void:
 	rig["Torso"].rotation.x += clampf(pitch * 0.35, -0.35, 0.3)
 	var head: Node3D = rig["Head"]
 	head.rotation.x = head.get_meta("rest_x", 0.0) + clampf(pitch * 0.5, -0.6, 0.5)
-	var throw := 1.0 - _throw_left / PlayerScript.THROW_TIME if _throw_left > 0.0 else -1.0
+	var throw := 1.0 - _throw_left / PlayerScript.THROW_TIME if _throw_left > 0.0 else (0.0 if primed else -1.0)
 	Models.hold_weapon(rig, _held, _held_kind, throw)
 
 

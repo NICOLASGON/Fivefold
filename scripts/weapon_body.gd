@@ -64,6 +64,14 @@ const MUZZLES := {
 	"smoke": Vector3(0, 0, -0.06),
 }
 
+## Middle of the ring of the pin (see fuse() in tools/weapons/arsenal.py).
+const PINS := {
+	"grenade": Vector3(-0.026, 0.064, 0),
+	"flash": Vector3(-0.026, 0.07, 0),
+	"smoke": Vector3(-0.026, 0.07, 0),
+}
+static var _pins := {}
+
 ## The bomb's keypad: its middle, on top of the keys, and the step between
 ## them (three across, four deep).
 const KEYPAD := Vector3(-0.03, 0.0905, 0.046)
@@ -77,6 +85,44 @@ static func dress(parent: Node3D, kind: String, color: Color) -> StandardMateria
 	paint.albedo_color = color
 	_add(parent, kind, {"shell": _painted(kind), "team": paint, "glow": _light(LIGHTS[kind], GLOW_ENERGY)})
 	return paint
+
+
+## Takes the ring of the pin off a grenade dressed in `parent`, as a part of its
+## own named "Pin" that can be moved or hidden. Returns it.
+static func part_pin(parent: Node3D, kind: String) -> MeshInstance3D:
+	var shell: MeshInstance3D = parent.get_node(kind.capitalize() + "Shell")
+	if not _pins.has(kind):
+		_pins[kind] = _split(shell.mesh, PINS[kind])
+	shell.mesh = _pins[kind][0]
+	var pin := MeshInstance3D.new()
+	pin.name = "Pin"
+	pin.mesh = _pins[kind][1]
+	pin.material_override = shell.material_override
+	parent.add_child(pin)
+	return pin
+
+
+## The mesh without the ring around `centre`, and the ring.
+static func _split(mesh: Mesh, centre: Vector3) -> Array[Mesh]:
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var corners: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var parts: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array()]
+	for i in range(0, corners.size(), 3):
+		var in_ring := true
+		for k in 3:
+			var away := points[corners[i + k]] - centre
+			var radius := Vector2(away.x, away.y).length()
+			in_ring = in_ring and absf(away.z) < 0.002 and radius > 0.009 and radius < 0.0136
+		parts[int(in_ring)].append_array(corners.slice(i, i + 3))
+	var made: Array[Mesh] = []
+	for part in parts:
+		var piece := ArrayMesh.new()
+		if not part.is_empty():
+			arrays[Mesh.ARRAY_INDEX] = part
+			piece.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		made.append(piece)
+	return made
 
 
 ## The bomb, lying flat on y = 0, panel up. Its "display" and "core" metas are

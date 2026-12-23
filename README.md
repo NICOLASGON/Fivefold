@@ -38,7 +38,7 @@ Ces avertissements viennent de ce que le jeu n'est pas signé par un éditeur re
 | Ordres aux soldats de ton équipe, puis 1 à 4 | V | Croix gauche, puis la croix |
 | Messages radio à ton équipe, puis 1 à 4 | T | Croix droite, puis la croix |
 | Tableau des scores (maintenir) | Tab | Select |
-| Grenades (en main ; le tir la lance ; la même touche passe à la suivante) | 5 ou G (touche ( en AZERTY) | LB |
+| Grenades (en main ; tir maintenu = dégoupillée, relâché = lancée ; la même touche passe à la suivante) | 5 ou G (touche ( en AZERTY) | LB |
 | Bombe en main, quand tu la portes | 6 (touche § ou - en AZERTY) | |
 | Poser la bombe (maintenir, sans bouger) | Tir avec la bombe en main, ou E | B / Rond |
 | Désamorcer la bombe (maintenir, sans bouger ni tirer) | E | B / Rond |
@@ -103,7 +103,9 @@ de 8 m et sur deux niveaux, décrite en ASCII dans `scripts/level.gd` (une case 
 ## Armes
 - Couteau (1), pistolet ou magnum (2), arme principale (3 ou 4) : fusil à pompe, mitraillette, AK-47, M4,
   sniper, Scout (lunette au clic droit) ou mitrailleuse. On ne prend en main que ce qu'on possède.
-- Grenades (5 ou G, encore pour passer à la suivante) : explosive, flash, fumigène. Le tir la lance là où tu
+- Grenades (5 ou G, encore pour passer à la suivante) : explosive, flash, fumigène. Tir maintenu : tu la dégoupilles et la gardes
+  en main aussi longtemps que tu veux (la mèche ne part qu'au lancer, et tu ne peux pas changer d'arme) ; ouvrir un menu
+  ou la boutique remet la goupille. Tir relâché : tu la lances là où tu
   regardes (plus loin en visant haut) ; elle rebondit, roule un peu. L'explosive part au bout de 2,2 s : mortelle à 2 m,
   blessante jusqu'à 7 m, sauf derrière un mur. Elle épargne tes coéquipiers, pas toi. Après la dernière, tu reprends ton arme.
   Les soldats qui en ont acheté lancent explosives et flashs sur un ennemi à 9-30 m, ou là où ils viennent d'en voir un

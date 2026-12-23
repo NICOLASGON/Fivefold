@@ -1841,7 +1841,8 @@ func _synchronize(delta: float) -> void:
 		for i in _crates.size():
 			_crates[i].transform = _crates[i].transform.interpolate_with(_crate_spots[i], minf(delta * 12.0, 1.0))
 		if _frame % SEND_EVERY == 0 and _my_slot >= 0 and _player.is_alive():
-			var flags := (PuppetScript.CROUCHED if _player.crouched else 0) | (PuppetScript.USING if _using else 0)
+			var flags := (PuppetScript.CROUCHED if _player.crouched else 0) | (PuppetScript.USING if _using else 0) \
+				| (PuppetScript.PRIMED if _player.primed else 0)
 			Net.send_state(_roster[_my_slot].life, _player.global_position, _player.rotation.y, _player.camera.rotation.x,
 				flags, PlayerScript.ORDER.find(_player.current), _seen, _player.main_ammo())
 		return
@@ -1867,12 +1868,14 @@ func _send_snapshot() -> void:
 			continue
 		var pitch := 0.0
 		var crouched := false
+		var primed: bool = body.human and body.primed
 		if body.human:
 			pitch = body.camera.rotation.x if body == _player else body.pitch
 			crouched = body.crouched
 		var weapon: String = body.current if body.human else body.weapon
 		bodies.append_array([slot, body.global_position.x, body.global_position.y, body.global_position.z,
-			body.rotation.y, pitch, (PuppetScript.CROUCHED if crouched else 0) | (PuppetScript.SPOTTED if body.spotted_until > now else 0),
+			body.rotation.y, pitch, (PuppetScript.CROUCHED if crouched else 0) | (PuppetScript.SPOTTED if body.spotted_until > now else 0) \
+				| (PuppetScript.PRIMED if primed else 0),
 			PlayerScript.ORDER.find(weapon), body.health])
 	var grenades := PackedFloat32Array()
 	for grenade: Node3D in get_tree().get_nodes_in_group("grenades"):

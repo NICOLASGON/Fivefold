@@ -5,6 +5,7 @@ extends RigidBody3D
 ## them; teammates of the thrower are spared (not the thrower).
 
 const Models := preload("res://scripts/models.gd")
+const WeaponBody := preload("res://scripts/weapon_body.gd")
 const Explosion := preload("res://scripts/explosion.gd")
 const Smoke := preload("res://scripts/smoke.gd")
 
@@ -50,7 +51,9 @@ func _ready() -> void:
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	add_child(collision)
-	add_child(Models.build_grenade(kind))
+	var body := Models.build_grenade(kind)
+	WeaponBody.part_pin(body.get_child(0), kind).hide()  # left behind
+	add_child(body)
 	if is_instance_valid(thrower):
 		add_collision_exception_with(thrower)
 	# Clinks when it lands.

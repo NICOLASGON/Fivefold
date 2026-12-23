@@ -127,6 +127,7 @@ func _process(delta: float) -> void:
 	_glitch = move_toward(_glitch, 0.0, delta / 0.25)
 	_canvas.glitch = _glitch
 	var target := Vector2.ZERO
+	_canvas.primed = is_instance_valid(_player) and _player.primed
 	if is_instance_valid(_player) and delta > 0.0:
 		# The visor trails the head: it slides against a turn, and against a jump or a fall.
 		var yaw := _player.rotation.y

@@ -37,6 +37,7 @@ const VOLUMES := {
 	"knife_hit": -4.0,
 	"switch": -8.0,
 	"grenade_bounce": -4.0,
+	"pin": -7.0,
 	"flag_taken": -6.0,
 	"flag_alarm": -6.0,
 	"flag_return": -8.0,
@@ -98,6 +99,7 @@ func _ready() -> void:
 	_register("knife_hit", _make_knife_hit())
 	_register("switch", _make_click(0.05, 1400.0))
 	_register("grenade_bounce", _make_click(0.06, 3400.0))
+	_register("pin", _make_click(0.09, 4200.0))
 	_register("game_over", _load_takes("round_lost", 1))
 	_register("flag_taken", _make_tone([[587.0, 587.0], [784.0, 784.0], [1175.0, 1175.0]], 0.1, 9.0))
 	_register("flag_alarm", _make_tone([[880.0, 880.0], [622.0, 622.0], [880.0, 880.0], [622.0, 622.0]], 0.13, 5.0))

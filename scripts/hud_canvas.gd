@@ -82,6 +82,8 @@ var glitch := 0.0
 var pixel := 1.0
 
 var _stencil: Font
+## A grenade is held with its pin out.
+var primed := false
 var _data: Font
 var _small: Font
 var _t := 0.0
@@ -433,7 +435,7 @@ func _draw_ammo() -> void:
 		draw_rect(Rect2(gauge.position.x + i * (width + gap), gauge.position.y, width, gauge.size.y),
 			tint if i < ammo else Color(INK, 0.14))
 	if stats.has("throw"):
-		_text(_small, caption_at, "Lancer : tir", 17, Color(INK, 0.6))
+		_text(_small, caption_at, "Relâche pour lancer" if primed else "Maintiens le tir", 17, AMBER if primed else Color(INK, 0.6))
 	else:
 		_caption(caption_at, "Réserve", str(reserve))
 
