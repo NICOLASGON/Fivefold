@@ -1971,9 +1971,11 @@ func net_client_shot(peer: int, weapon: int, from: Vector3, velocity: Vector3) -
 			return
 		body.purse[counted] -= 1
 	if body == null or _phase != Phase.LIVE or weapon < 0 or weapon >= PlayerScript.ORDER.size() \
-			or velocity.length() > 400.0 or from.distance_to(body.global_position) > 5.0:
+			or from.distance_to(body.global_position) > 5.0:
 		return
 	var kind: String = PlayerScript.ORDER[weapon]
+	if not thrown and velocity.length() > PlayerScript.WEAPONS[kind].get("speed", 1.0) * 1.01:
+		return
 	if thrown:
 		GrenadeScript.throw(body, from, velocity.limit_length(PlayerScript.THROW_SPEED + 10.0), kind)
 	elif (Economy.is_main(kind) and _purse(body.slot).main != kind) or (Economy.is_side(kind) and _purse(body.slot).side != kind):
