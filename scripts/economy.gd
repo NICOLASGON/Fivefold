@@ -54,7 +54,7 @@ const ITEMS := {
 	"helmet": {"price": 1000, "gear": true, "name": "Gilet et casque", "text": "Peut sauver d'un tir à la tête"},
 	"kit": {"price": 200, "gear": true, "name": "Kit de désamorçage", "text": "Désamorce en 5 s au lieu de 10"},
 	"grenade": {"price": 300, "gear": true, "text": "Mortelle à moins de 2 m"},
-	"flash": {"price": 200, "gear": true, "text": "Aveugle les adversaires"},
+	"flash": {"price": 200, "gear": true, "text": "Aveugle tous ceux qui la voient"},
 	"smoke": {"price": 300, "gear": true, "text": "Cache la vue pendant 15 s"},
 	"ammo": {"price": 200, "gear": true, "name": "Munitions", "text": "Remplit tes réserves"},
 }

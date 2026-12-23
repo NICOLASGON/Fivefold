@@ -104,6 +104,9 @@ var _gun: Node3D
 var _grenade_wait := randf_range(4.0, 10.0)
 var _throw_left := 0.0
 var _thrown := "grenade"
+## Its own flash is about to go off there: looks away meanwhile (seconds left).
+var _avert_left := 0.0
+var _avert_from := Vector3.ZERO
 ## Dazzled by a flash: sees nothing, staggers.
 var _blind_left := 0.0
 ## Stunned by a grenade: 1 at worst, back to 0 like the player.
@@ -218,6 +221,7 @@ func _physics_process(delta: float) -> void:
 	_grenade_wait -= delta
 	_throw_left = maxf(_throw_left - delta, 0.0)
 	_blind_left = maxf(_blind_left - delta, 0.0)
+	_avert_left = maxf(_avert_left - delta, 0.0)
 	_dazed = maxf(_dazed - delta / PlayerScript.DAZE_TIME, 0.0)
 	_think -= delta
 	if _think <= 0.0:
@@ -248,6 +252,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var wants_to_move := false
+	var yaw := rotation.y
 	var now := _now()
 	var mission := _on_a_mission()
 	if is_instance_valid(_target) and _target.is_alive():
@@ -273,6 +278,9 @@ func _physics_process(delta: float) -> void:
 		# Lying in wait: eyes on the way the opponents will come.
 		elif not wants_to_move and _watch.is_finite():
 			_face(_watch)
+	if _avert_left > 0.0 and not is_instance_valid(_target):
+		rotation.y = yaw
+		_face(global_position * 2.0 - _avert_from)
 	move_and_slide()
 	_footsteps.advance(self, get_real_velocity(), is_on_floor(), delta)
 	_animate(delta)
@@ -915,7 +923,7 @@ func _consider_grenade() -> void:
 			aim = _target.global_position
 	elif ready and _now() - _last_seen_time < 3.0 and randf() < 0.3 * skill.grenades:
 		aim = _last_seen
-		if purse.get("flash", 0) > 0 and (kind == "" or randf() < 0.6):
+		if purse.get("flash", 0) > 0 and not _would_dazzle_ally(aim) and (kind == "" or randf() < 0.6):
 			kind = "flash"
 		if purse.get("smoke", 0) > 0 and (kind == "" or randf() < 0.35):
 			kind = "smoke"  # cuts their line of fire
@@ -933,9 +941,21 @@ func _consider_grenade() -> void:
 	_grenade_wait = 5.0 if kind != "grenade" else 8.0
 	_throw_left = THROW_TIME
 	_face(aim)
+	if kind == "flash":
+		_avert_left = GrenadeScript.FUSE.flash + 0.1
+		_avert_from = aim
 	Sfx.play_at("knife_swing", from)
 	GrenadeScript.throw(self, from, velocity_out, kind)
 	Net.send_shot(slot, PlayerScript.ORDER.find(kind), from, velocity_out)
+
+
+## Whether a flash going off there would badly dazzle a teammate, the player included.
+func _would_dazzle_ally(at: Vector3) -> bool:
+	for other: Node3D in get_tree().get_nodes_in_group("combatants"):
+		if other != self and other.team == team and other.is_alive() \
+				and GrenadeScript.glare(get_tree(), at + Vector3.UP * 0.3, other.head_point(), -other.global_basis.z) > 0.35:
+			return true
+	return false
 
 
 ## Where smoke would help: over the site about to be planted on, or over the

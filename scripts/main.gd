@@ -2126,11 +2126,11 @@ func net_grenade_exploded(at: Vector3) -> void:
 			soldier.daze(Explosion.stun(get_tree(), at, soldier.head_point()))
 
 
-## A flash went off: dazzles the opponents of `team`, and whoever threw it.
-func net_flash_popped(at: Vector3, team: int, slot: int) -> void:
+## A flash went off: dazzles everyone who sees it, whichever their team.
+func net_flash_popped(at: Vector3) -> void:
 	Sfx.play_at("flash", at)
 	Explosion.glint(self, at)
-	if _player.is_alive() and (_player.team != team or slot == _my_slot):
+	if _player.is_alive():
 		var glare := GrenadeScript.glare(get_tree(), at, _player.camera.global_position, -_player.camera.global_basis.z)
 		if glare > 0.05:
 			_hud.blind(glare)
@@ -2139,7 +2139,7 @@ func net_flash_popped(at: Vector3, team: int, slot: int) -> void:
 	if not Net.is_authority():
 		return
 	for soldier: Node3D in get_tree().get_nodes_in_group("soldiers"):
-		if soldier.has_method("blind") and soldier.team != team:
+		if soldier.has_method("blind"):
 			var glare := GrenadeScript.glare(get_tree(), at, soldier.head_point(), -soldier.global_basis.z)
 			if glare > 0.15:
 				soldier.blind(glare * 3.2)

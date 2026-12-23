@@ -2,7 +2,7 @@ extends RigidBody3D
 ## A thrown grenade: it bounces off walls and floors and goes off some seconds
 ## after it left the hand. "grenade" explodes, "flash" blinds those who see it,
 ## "smoke" waits to lie still, then spreads a cloud. A wall between it and someone shields
-## them; teammates of the thrower are spared (not the thrower).
+## them. The frag spares the teammates of the thrower (not the thrower), the flash nobody.
 
 const Models := preload("res://scripts/models.gd")
 const WeaponBody := preload("res://scripts/weapon_body.gd")
@@ -83,7 +83,7 @@ func _explode() -> void:
 	set_physics_process(false)
 	var at := global_position
 	if kind == "flash":
-		Net.tell("flash_popped", [at + Vector3.UP * 0.15, team, thrower.slot if is_instance_valid(thrower) else -1])
+		Net.tell("flash_popped", [at + Vector3.UP * 0.15])
 		queue_free()
 		return
 	if kind == "smoke":

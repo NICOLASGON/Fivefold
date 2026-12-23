@@ -22,7 +22,7 @@ signal player_left(peer: int)
 
 const Skills := preload("res://scripts/skills.gd")
 ## Raise it whenever the messages or the maps change: different versions can't play together.
-const VERSION := 11
+const VERSION := 12
 const GAME_PORT := 24570
 const SEARCH_PORT := 24571
 const TEAM_SIZE := 5

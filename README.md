@@ -165,8 +165,8 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - Souffle d'une grenade explosive : à moins de 12 m (à fond jusqu'à 3 m, bien moins derrière un mur), tes oreilles sifflent, les autres sons
   sont étouffés, la vue tangue, se dédouble et se brouille, et ta visée dérive, pendant 6 s au plus. Tes coéquipiers et toi le subissez aussi, même sans dégâts.
   Les soldats IA étourdis réagissent plus tard, tirent moins juste et n'entendent plus les pas ; tout près, ils titubent un instant.
-- Flash : aveugle les adversaires (et toi) qui la voient éclater, jusqu'à 26 m ; un mur, de la fumée ou tourner le dos protègent.
-  Les soldats IA aveuglés titubent sans tirer. Fumigène (`scripts/smoke.gd`) : un nuage de 7 m de rayon et 5 m de haut pendant 15 s ;
+- Flash : aveugle autant les alliés que les ennemis (et toi) s'ils la voient éclater, jusqu'à 26 m ; un mur, de la fumée ou tourner le dos protègent.
+  Les soldats IA aveuglés titubent sans tirer ; ils évitent d'en lancer une sous les yeux d'un allié, et détournent le regard de la leur. Fumigène (`scripts/smoke.gd`) : un nuage de 7 m de rayon et 5 m de haut pendant 15 s ;
   personne ne voit au travers, soldats IA compris, mais les balles passent.
 - Survivre à une manche conserve armes, gilet, kit, grenades et munitions restantes. Mourir fait tout perdre, sauf l'argent.
 - Armes au sol (`scripts/ground_weapon.gd`) : un mort lâche son arme principale, entourée d'un anneau ambre,
