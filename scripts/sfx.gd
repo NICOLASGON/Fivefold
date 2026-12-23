@@ -47,6 +47,10 @@ const VOLUMES := {
 	"ui_move": -22.0,
 	"ui_press": -12.0,
 	"buy": -8.0,
+	"impact_stone": -10.0,
+	"impact_metal": -12.0,
+	"impact_wood": -9.0,
+	"whistle": -6.0,
 }
 ## Announcer voice lines: assets/sfx/<name>_1.ogg (or .wav), played with announce().
 const VOICES := ["announce_first_blood", "announce_elimination", "announce_double",
@@ -100,6 +104,10 @@ func _ready() -> void:
 	_register("bomb_defuse", _make_click(0.07, 2600.0))
 	_register("explosion", _make_explosion())
 	_register("buy", _make_tone([[1320.0, 1320.0], [1760.0, 1760.0]], 0.06, 22.0))
+	_register("impact_stone", _make_impact(0.16, 0.5, [[210.0, 45.0, 0.5]], 38.0))
+	_register("impact_metal", _make_impact(0.4, 0.9, [[1720.0, 13.0, 0.3], [2930.0, 18.0, 0.22], [4410.0, 26.0, 0.14]], 90.0))
+	_register("impact_wood", _make_impact(0.14, 0.3, [[330.0, 40.0, 0.6], [760.0, 60.0, 0.3]], 60.0))
+	_register("whistle", _make_whistle())
 	# The menus are heard while the game is paused.
 	_register("ui_move", _make_click(0.03, 2600.0))
 	_register("ui_press", _make_click(0.05, 1700.0))
@@ -319,6 +327,41 @@ func _make_whoosh() -> AudioStreamWAV:
 		low = lerpf(low, noise, lerpf(0.15, 0.45, t))
 		lower = lerpf(lower, low, 0.08)
 		out[i] = (low - lower) * sin(t * PI) * 1.6
+	return _to_stream(out)
+
+
+## A shot landing: a burst of noise (`bright` 0 to 1: dull to sharp, dying out
+## at `decay`) over what it makes ring, each [hz, decay, loudness].
+func _make_impact(duration: float, bright: float, rings: Array, decay: float) -> AudioStreamWAV:
+	var n := int(MIX_RATE * duration)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var smooth := 0.0
+	for i in n:
+		var t := float(i) / MIX_RATE
+		smooth = lerpf(smooth, _rng.randf_range(-1.0, 1.0), bright)
+		var sample := smooth * exp(-t * decay) * 0.9
+		for ring: Array in rings:
+			sample += sin(TAU * ring[0] * t) * exp(-t * ring[1]) * ring[2]
+		out[i] = sample * minf((duration - t) / 0.02, 1.0)
+	return _to_stream(out)
+
+
+## A shot passing by: the sharp crack, then the air closing behind it.
+func _make_whistle() -> AudioStreamWAV:
+	var duration := 0.2
+	var n := int(MIX_RATE * duration)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	var low := 0.0
+	for i in n:
+		var t := float(i) / MIX_RATE
+		var noise := _rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, noise, lerpf(0.6, 0.12, t / duration))
+		phase += TAU * lerpf(3600.0, 900.0, sqrt(t / duration)) / MIX_RATE
+		out[i] = noise * exp(-t * 260.0) * 0.8 + (low * 0.7 + sin(phase) * 0.16) * exp(-t * 22.0) * minf(t / 0.004, 1.0) \
+			* minf((duration - t) / 0.03, 1.0)
 	return _to_stream(out)
 
 

@@ -185,6 +185,7 @@ func _ready() -> void:
 	if OS.get_name() == "macOS":
 		add_child(preload("res://scripts/mac_click.gd").new())
 	_setup_environment()
+	preload("res://scripts/impacts.gd").warm_up()
 	Models.warm_up()  # sculpt the soldier model once now, not on the first spawn
 	Smoke.warm_up()
 	if Net.online:
@@ -533,7 +534,7 @@ func net_round_started(info: Dictionary) -> void:
 		node.queue_free()
 	for node in get_tree().get_nodes_in_group("corpses"):
 		node.queue_free()
-	for group: String in ["projectiles", "grenades", "smokes"]:
+	for group: String in ["projectiles", "grenades", "smokes", "holes"]:
 		for node in get_tree().get_nodes_in_group(group):
 			node.queue_free()
 	for id: int in _ground_weapons:

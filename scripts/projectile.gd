@@ -8,12 +8,17 @@ extends Node3D
 @export var lifetime := 3.0
 
 const Economy := preload("res://scripts/economy.gd")
+const Impacts := preload("res://scripts/impacts.gd")
 ## Heights of the hips and the waist of someone standing 1.8 m tall.
 const HIPS := 0.88
 const WAIST := 1.1
 
 const STREAK := 9.0  # metres of light behind a shot
 const MUZZLE_GAP := 0.6
+## Heard whistling by when it passes this close to the camera, unless it was
+## shot from right there (yours, or those of the teammate you watch).
+const WHISTLE := 2.5
+const WHISTLE_FROM := 4.0
 
 var velocity := Vector3.ZERO
 var shooter: CollisionObject3D
@@ -37,6 +42,9 @@ var after := 0.5
 var share := 1.0
 var _flown := 0.0  # metres
 var _streak: MeshInstance3D
+## The first pellet speaks for the others: no sound from this one.
+var _silent := false
+var _whistled := false
 
 
 ## Someone fires the weapon `kind` (`stats`: its line of player.gd's WEAPONS): one projectile, or
@@ -59,6 +67,7 @@ static func shoot(by: CollisionObject3D, kind: String, stats: Dictionary, from: 
 		projectile.velocity = shot_velocity
 		if pellets > 1:
 			projectile.pellet = true
+			projectile._silent = i > 0
 			projectile.impulse /= pellets * 0.5
 			var turn := randf() * TAU
 			var away := sqrt(randf()) * cone
@@ -124,6 +133,8 @@ func _physics_process(delta: float) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit:
 		var body = hit.collider
+		_whistle(from, hit.position)
+		Impacts.land(body, hit.position, hit.normal, pellet, _silent)
 		if _goes_through(body, hit.position):
 			return
 		if harmless and not body is RigidBody3D:
@@ -148,9 +159,27 @@ func _physics_process(delta: float) -> void:
 		_stop(hit.position)
 		return
 
+	_whistle(from, to)
 	_flown += from.distance_to(to)
 	global_position = to
 	_draw_streak()
+
+
+## On its way from `from` to `to`: the crack of a near miss.
+func _whistle(from: Vector3, to: Vector3) -> void:
+	if _whistled or _silent:
+		return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	var ear := camera.global_position
+	var nearest := Geometry3D.get_closest_point_to_segment(ear, from, to)
+	# At either end, it is not passing by: it is still coming, or it has hit.
+	if nearest.distance_to(ear) > WHISTLE or nearest.is_equal_approx(to) \
+			or _flown + from.distance_to(nearest) < WHISTLE_FROM:
+		return
+	_whistled = true
+	Sfx.play_at("whistle", nearest, randf_range(0.85, 1.2), 20.0, 3.0)
 
 
 ## Which part of the body a shot at `point` goes to: its height where it
@@ -191,5 +220,6 @@ func _goes_through(body: Object, point: Vector3) -> bool:
 	exclude.append(body.get_rid())
 	if body is RigidBody3D and not body.freeze:
 		body.apply_impulse(ahead * impulse * 0.5, point - body.global_position)
+	Impacts.land(body, out.position, out.normal, pellet, true)
 	global_position = out.position - ahead * 0.01  # another crate may touch this one
 	return true

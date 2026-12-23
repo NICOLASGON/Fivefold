@@ -624,6 +624,8 @@ func _static_box(size: Vector3, pos: Vector3, material: Material) -> StaticBody3
 	body.add_child(collision)
 
 	body.position = pos
+	if material == Surfaces.get_material(Surfaces.METAL) or material == Surfaces.get_material(Surfaces.RAMP):
+		body.set_meta("metal", true)  # shots strike sparks from it
 	# Children of the navigation region are what the navigation mesh is baked from.
 	_nav_region.add_child(body)
 	return body

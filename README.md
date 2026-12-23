@@ -257,6 +257,9 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - Vitesse des balles (`speed`) : de 380 m/s au pistolet à 900 m/s au sniper, soit moins d'un dixième de seconde
   environ pour 40 m : on vise la cible, sans anticiper. Un trait lumineux montre leur passage. Les soldats IA visent
   un peu en retard quelqu'un qui bouge (`TRAIL` dans `scripts/soldier.gd`), d'autant plus qu'il est loin.
+- Impacts (`scripts/impacts.gd`) : une balle laisse un trou, avec de la poussière sur le béton, des étincelles sur le
+  métal et les robots, des éclats sur les caisses, et un bruit propre à chaque matière. 160 trous au plus, effacés à
+  chaque manche. Une balle qui passe à moins de 2,5 m de toi siffle.
 - Bruits de pas (`scripts/footsteps.gd`) : courir et retomber d'un saut s'entendent jusqu'à 26 m, et un soldat IA
   adverse à moins de 13 m se tourne vers le bruit. Marcher (Maj) ou s'agenouiller est silencieux.
 - Armes du joueur :
@@ -293,6 +296,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - `main.tscn` + `scripts/main.gd` — scène principale, input map, lumière, caisses, déroulement des manches, réapparitions, spectateur.
 - `scripts/player.gd` — contrôleur FPS et armes (`WEAPONS` : dégâts, cadence, chargeur, recul).
 - `scripts/projectile.gd` — projectile (raycast par frame, pousse les RigidBody3D, trait lumineux).
+- `scripts/impacts.gd` — trous, poussière, étincelles, éclats et bruits là où les balles arrivent.
 - `scripts/level.gd` — carte sur deux niveaux (murs, étage, rampes, garde-corps, blocs, éclairage), navigation, points d'apparition.
 - `scripts/soldier.gd` — soldat IA des deux équipes (perception, déplacements, tir, rôles autour des drapeaux).
 - `scripts/flag.gd` — drapeau d'une équipe (prise, port, perte, retour, capture) et sa base.
