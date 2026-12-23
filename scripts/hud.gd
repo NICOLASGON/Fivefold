@@ -321,6 +321,12 @@ func add_radio(who: String, text: String, team: int) -> void:
 	_canvas.add_radio(who, text, team)
 
 
+## Who is under the crosshair; stays a moment once they no longer are.
+## health_left: their health in percent (< 0: not told).
+func set_target(who: String, team: int, ally: bool, health_left: int) -> void:
+	_canvas.set_target(who, team, ally, health_left)
+
+
 ## Adds a flag or bomb event to the feed, in the colour of the team that did it.
 func add_event(text: String, team: int, mine := false, icon := "flag") -> void:
 	_canvas.add_event(text, team, mine, icon)

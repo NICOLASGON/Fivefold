@@ -141,6 +141,8 @@ var _pause_menu: CanvasLayer
 var _hud: CanvasLayer
 var _spectator: Camera3D
 var _spectated: Node3D
+## How far away the player you aim at is named, in metres (2048 units in CS 1.6).
+const NAME_RANGE := 52.0
 ## How you watch an ally: from behind, turning with them; turning round them as
 ## you like; or through their eyes. Kept from one death (and game) to the next.
 enum View { BEHIND, AROUND, EYES }
@@ -439,6 +441,7 @@ func _process(delta: float) -> void:
 	elif not _flags.is_empty():
 		_update_flag_hud()
 	_update_spectator(delta)
+	_name_target()
 	var eyes := get_viewport().get_camera_3d()
 	_hud.set_smoke(Smoke.thickness_at(get_tree(), eyes.global_position) if eyes else 0.0)
 	_update_shop(delta)
@@ -628,7 +631,6 @@ func net_round_started(info: Dictionary) -> void:
 		_roster[entry.slot] = entry
 		if entry.peer == Net.my_id():
 			_my_slot = entry.slot
-			SoldierScript.viewer_team = entry.team
 			_hud.set_team(entry.team)
 	for slot: int in _roster:
 		_spawn_body(_roster[slot])
@@ -1261,6 +1263,32 @@ func _update_bomb_hud() -> void:
 		_hud.set_alive(_alive(0).size(), _alive(1).size())
 	# Not over the head of its carrier: the line under the score names them.
 	_bomb.set_marker_visible(_bomb.state == BombScript.State.PLANTED or (attacking and _bomb.state != BombScript.State.CARRIED))
+
+
+## Names whoever is under the crosshair, as in CS 1.6: an ally with their health, an
+## opponent without it. Through the eyes of an ally, everyone's health shows.
+func _name_target() -> void:
+	var viewer: Node3D = _player
+	var camera: Camera3D = _player.camera
+	var watching: bool = not _player.is_alive()
+	if watching:
+		if _view != View.EYES or not _spectator.current or not is_instance_valid(_spectated):
+			return
+		viewer = _spectated
+		camera = _spectator
+	if _hud.is_blind():
+		return
+	var eye := camera.global_position
+	var query := PhysicsRayQueryParameters3D.create(eye, eye - camera.global_basis.z * NAME_RANGE)
+	query.exclude = [viewer.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or not hit.collider.is_in_group("combatants"):
+		return
+	var target: Node3D = hit.collider
+	if not target.is_alive() or Smoke.blocks(get_tree(), eye, hit.position):
+		return
+	var ally: bool = target.team == viewer.team
+	_hud.set_target(target.display_name, target.team, ally, target.health if ally or watching else -1)
 
 
 ## Seen by you: red soldiers in your view with a clear line of sight show on the minimap.

@@ -25,6 +25,7 @@ const FEED_TIME := 6.0
 const FEED_LINES := 5
 const RADIO_TIME := 5.0
 const RADIO_LINES := 4
+const TARGET_TIME := 2.0
 const MONEY_CHANGE_TIME := 3.0
 const TONE_WARNING := 2
 const TEAM_NAMES := ["Bleus", "Rouges"]
@@ -92,6 +93,8 @@ var _ghost_delay := 0.0
 var _reload_age := 0.0
 var _feed: Array[Dictionary] = []
 var _radio: Array[Dictionary] = []
+## Who is, or was a moment ago, under the crosshair: {who, team, ally, health, age}.
+var _target := {}
 var _money_change := 0
 var _money_age := 100.0
 var _message := {}
@@ -123,6 +126,10 @@ func _process(delta: float) -> void:
 	for line in _radio:
 		line.age += delta
 	_radio = _radio.filter(func(line: Dictionary) -> bool: return line.age < RADIO_TIME)
+	if not _target.is_empty():
+		_target.age += delta
+		if _target.age >= TARGET_TIME:
+			_target = {}
 	if not _message.is_empty():
 		_message.age += delta
 		_message.count_age += delta
@@ -179,6 +186,10 @@ func add_radio(who: String, text: String, team: int) -> void:
 		_radio.pop_front()
 
 
+func set_target(who: String, team: int, ally: bool, health_left: int) -> void:
+	_target = {"who": who, "team": team, "ally": ally, "health": health_left, "age": 0.0}
+
+
 func _push(entry: Dictionary) -> void:
 	entry["age"] = 0.0
 	_feed.append(entry)
@@ -210,6 +221,7 @@ func _draw() -> void:
 		draw_set_transform(_jolt(i))
 		parts[i].call()
 	draw_set_transform(Vector2.ZERO)
+	_draw_target()
 	_draw_board()
 	_draw_message()
 
@@ -594,6 +606,24 @@ func _draw_radio() -> void:
 		cursor += _text(_data, Vector2(cursor, y + 21.0), who, 19, Color(TEAM[line.team], alpha)) + 8.0
 		_text(_data, Vector2(cursor, y + 21.0), line.text, 19, Color(INK, alpha))
 		y -= 34.0
+
+
+## Under the crosshair, clear of its arms when it opens up: who is under it. Like the
+## crosshair, it doesn't move with the visor.
+func _draw_target() -> void:
+	if _target.is_empty():
+		return
+	var alpha := clampf((TARGET_TIME - _target.age) / 0.3, 0.0, 1.0)
+	var label := "Allié :" if _target.ally else "Ennemi :"
+	var health_text := "%d %%" % _target.health if _target.health >= 0 else ""
+	var width := _width(_data, label, 21) + 8.0 + _width(_data, _target.who, 21)
+	if health_text != "":
+		width += 12.0 + _width(_data, health_text, 21)
+	var at := size / 2.0 - position + Vector2(-width / 2.0, 80.0)
+	at.x += _text(_data, at, label, 21, Color(INK, alpha), 0, true) + 8.0
+	at.x += _text(_data, at, _target.who, 21, Color(TEAM[_target.team].lightened(0.25), alpha), 0, true) + 12.0
+	if health_text != "":
+		_text(_data, at, health_text, 21, Color(INK, alpha), 0, true)
 
 
 # ------------------------------------------------------------------ helpers --

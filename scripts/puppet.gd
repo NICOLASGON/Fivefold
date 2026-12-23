@@ -89,8 +89,6 @@ func _ready() -> void:
 	add_child(_model)
 	_material = _model.get_meta("body_material")
 	_hold(current)
-	if team == SoldierScript.viewer_team:
-		add_child(SoldierScript.name_tag(display_name, team))
 
 
 func is_alive() -> bool:

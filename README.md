@@ -317,6 +317,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
     (encadré quand un drapeau est porté ou au sol, rouge clignotant quand le tien est volé) ;
   - haut droite : fil des éliminations (avec l'arme, et un réticule pour un tir à la tête) et des drapeaux (tes lignes ont un bord clair) ;
   - bas gauche : argent (ce que tu viens de gagner ou de perdre s'affiche à côté, et la touche pour acheter), vie (chiffre au pochoir, jauge de 20 segments, la vie perdue reste blanche un instant), éliminations ;
+  - sous le réticule : le nom du joueur visé (jusqu'à 52 m, ni à travers un mur ou un fumigène, ni ébloui), avec la vie d'un allié mais pas celle d'un ennemi ; il reste 2 s ;
   - bas droite : armes et touches, chargeur (un trait par balle), réserve, progression du rechargement ;
   - bas centre : ce qu'il faut faire du drapeau que tu portes ;
   - haut centre, au-dessus du réticule : annonces (manche, décompte, prise et vol de drapeau, mort, fin de manche) ;

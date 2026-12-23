@@ -21,7 +21,6 @@ const GrenadeScript := preload("res://scripts/grenade.gd")
 const FlagScript := preload("res://scripts/flag.gd")
 const BombScript := preload("res://scripts/bomb.gd")
 const Skills := preload("res://scripts/skills.gd")
-const HudCanvas := preload("res://scripts/hud_canvas.gd")
 
 const MAX_HEALTH := 100
 const TRAIL := 0.008  # seconds its aim is late on a moving target, per metre (on average)
@@ -38,8 +37,6 @@ const HURT := 40  # health from which it calls for cover
 ## was just seen, behind cover), flight time and arc picked to clear walls.
 const GRENADE_RANGE := Vector2(9.0, 30.0)
 const THROW_TIME := 0.45
-## Team of the player at this screen: its soldiers show their names.
-static var viewer_team := 0
 var team := 1
 ## Place in the match (see main.gd), and not a player.
 var slot := -1
@@ -172,9 +169,6 @@ func _ready() -> void:
 	_gun = gun
 	_muzzle = gun.get_node("Muzzle")
 
-	if team == viewer_team:
-		add_child(name_tag(display_name, team))
-
 	_agent = NavigationAgent3D.new()
 	_agent.radius = 0.4
 	_agent.height = 1.8
@@ -183,22 +177,6 @@ func _ready() -> void:
 	add_child(_agent)
 	_goal = global_position
 	_strafe = [-1.0, 1.0].pick_random()
-
-
-## Name tag over allies, so you can tell them apart (seen through walls).
-static func name_tag(text: String, of_team: int) -> Label3D:
-	var tag := Label3D.new()
-	tag.text = text
-	tag.font = HudCanvas._font("BarlowCondensed-SemiBold.ttf")
-	tag.position.y = 2.15
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.no_depth_test = true
-	tag.fixed_size = true
-	tag.pixel_size = 0.0006
-	tag.font_size = 32
-	tag.outline_size = 8
-	tag.modulate = Color(0.36, 0.6, 1.0) if of_team == 0 else Color(1.0, 0.45, 0.4)
-	return tag
 
 
 func is_alive() -> bool:
