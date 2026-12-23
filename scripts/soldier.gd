@@ -6,6 +6,8 @@ extends CharacterBody3D
 ## Set team, display_name, weapon, color and level before adding it to the tree.
 
 signal died(victim: Node3D, attacker: Node3D, headshot: bool)
+## Has something to say to its team (see RADIO in main.gd), about a place.
+signal radio(who: Node3D, what: String, spot: Vector3)
 
 const Models := preload("res://scripts/models.gd")
 const Gait := preload("res://scripts/gait.gd")
@@ -31,6 +33,7 @@ const THINK_INTERVAL := 0.15
 const MEMORY := 6.0  # seconds spent chasing the last place an opponent was seen
 const EYE_HEIGHT := 1.6
 const SHOTGUN_RANGE := 22.0
+const HURT := 40  # health from which it calls for cover
 ## Grenades: the ones it bought (see economy.gd), thrown at opponents 9 to 30 m away (or where one
 ## was just seen, behind cover), flight time and arc picked to clear walls.
 const GRENADE_RANGE := Vector2(9.0, 30.0)
@@ -321,6 +324,8 @@ func _perceive() -> void:
 		if best != _target:
 			# New target: it takes a moment to react (longer through a scope).
 			_reaction = (randf_range(0.6, 0.95) if weapon == "sniper" else randf_range(0.3, 0.6)) * skill.reaction
+		if _now() - intel_time[team] > INTEL_AGE:
+			radio.emit(self, "enemy", best.global_position)  # news to the others
 		_target = best
 		_last_seen = best.global_position
 		_last_seen_time = _now()
@@ -345,6 +350,15 @@ func hear(from: Vector3) -> void:
 	if _now() > _heard_until - 0.6:
 		_heard = from + Vector3(randf_range(-1.5, 1.5), 0, randf_range(-1.5, 1.5))
 	_heard_until = _now() + 1.2
+
+
+## A player of the team calls from there or points there: goes and has a look,
+## unless it has better to do.
+func called(spot: Vector3) -> void:
+	if (is_instance_valid(_target) and _target.is_alive()) or _on_a_mission():
+		return
+	_last_seen = spot
+	_last_seen_time = _now()
 
 
 func _clear_line(eye: Vector3, other: Node3D) -> bool:
@@ -1092,6 +1106,8 @@ func take_damage(amount: int, headshot := false, direction := Vector3.ZERO, atta
 		_leave_corpse(direction)
 		queue_free()
 		return true
+	if health <= HURT and (carries_bomb() or carries_flag()):
+		radio.emit(self, "cover", global_position)
 	return false
 
 

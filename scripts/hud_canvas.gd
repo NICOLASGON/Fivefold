@@ -23,6 +23,8 @@ const MARGIN := 28.0
 const PANEL := Vector2(310, 86)
 const FEED_TIME := 6.0
 const FEED_LINES := 5
+const RADIO_TIME := 5.0
+const RADIO_LINES := 4
 const MONEY_CHANGE_TIME := 3.0
 const TONE_WARNING := 2
 const TEAM_NAMES := ["Bleus", "Rouges"]
@@ -73,6 +75,7 @@ var spectating := ""
 ## The scoreboard and the orders menu (see hud.gd), empty while hidden.
 var board: Array = []
 var orders: Array = []
+var orders_title := ""
 ## 1 just after a hit, back to 0 in a moment: the panels jump sideways.
 var glitch := 0.0
 ## Screen pixels per layout unit, to put text exactly on the pixels.
@@ -86,6 +89,7 @@ var _ghost_health := 100.0
 var _ghost_delay := 0.0
 var _reload_age := 0.0
 var _feed: Array[Dictionary] = []
+var _radio: Array[Dictionary] = []
 var _money_change := 0
 var _money_age := 100.0
 var _message := {}
@@ -114,6 +118,9 @@ func _process(delta: float) -> void:
 	for entry in _feed:
 		entry.age += delta
 	_feed = _feed.filter(func(entry: Dictionary) -> bool: return entry.age < FEED_TIME)
+	for line in _radio:
+		line.age += delta
+	_radio = _radio.filter(func(line: Dictionary) -> bool: return line.age < RADIO_TIME)
 	if not _message.is_empty():
 		_message.age += delta
 		_message.count_age += delta
@@ -163,6 +170,13 @@ func add_event(text: String, team: int, mine: bool, icon := "flag") -> void:
 		"right_color": TEAM[team], "tag": "", "mine": mine})
 
 
+## What someone of the team said over the radio.
+func add_radio(who: String, text: String, team: int) -> void:
+	_radio.append({"who": who, "text": text, "team": team, "age": 0.0})
+	while _radio.size() > RADIO_LINES:
+		_radio.pop_front()
+
+
 func _push(entry: Dictionary) -> void:
 	entry["age"] = 0.0
 	_feed.append(entry)
@@ -187,7 +201,7 @@ func clear_message() -> void:
 
 func _draw() -> void:
 	var parts: Array[Callable] = [_draw_score, _draw_flags if bomb.is_empty() else _draw_bomb, _draw_feed,
-		_draw_vitals, _draw_money, _draw_strip, _draw_orders]
+		_draw_vitals, _draw_money, _draw_strip, _draw_orders, _draw_radio]
 	if spectating == "":
 		parts.append_array([_draw_ammo, _draw_slots])
 	for i in parts.size():
@@ -551,18 +565,33 @@ func _draw_orders() -> void:
 		return
 	const ROW := 34.0
 	var key_width := 0.0
-	var text_width := _width(_small, "Ordres à tes soldats", 18)
+	var text_width := _width(_small, orders_title, 18)
 	for line: Array in orders:
 		key_width = maxf(key_width, _width(_data, line[0], 20))
 		text_width = maxf(text_width, _width(_data, line[1], 20))
 	var rect := Rect2(MARGIN, 300.0, key_width + text_width + 50.0, 40.0 + ROW * orders.size())
 	_plate(rect)
 	draw_rect(Rect2(rect.position, Vector2(4, rect.size.y)), AMBER)
-	_text(_small, rect.position + Vector2(18, 25), "Ordres à tes soldats", 18, Color(INK, 0.6))
+	_text(_small, rect.position + Vector2(18, 25), orders_title, 18, Color(INK, 0.6))
 	for i in orders.size():
 		var baseline := rect.position.y + 57.0 + ROW * i
 		_text(_data, Vector2(rect.position.x + 18.0, baseline), orders[i][0], 20, AMBER)
 		_text(_data, Vector2(rect.position.x + 32.0 + key_width, baseline), orders[i][1], 20, AMBER if orders[i][2] else INK)
+
+
+## Bottom left, over the money: what the team says, the latest at the bottom.
+func _draw_radio() -> void:
+	var y := size.y - MARGIN - PANEL.y - 90.0
+	for i in range(_radio.size() - 1, -1, -1):
+		var line := _radio[i]
+		var alpha: float = clampf(line.age / 0.15, 0.0, 1.0) * clampf((RADIO_TIME - line.age) / 0.6, 0.0, 1.0)
+		var who: String = line.who + " :"
+		var width := _width(_data, who, 19) + 8.0 + _width(_data, line.text, 19)
+		_plate(Rect2(MARGIN, y, width + 26.0, 30), -1, 0.0, Color(GLASS, GLASS.a * alpha), Color(EDGE, EDGE.a * alpha))
+		var cursor := MARGIN + 13.0
+		cursor += _text(_data, Vector2(cursor, y + 21.0), who, 19, Color(TEAM[line.team], alpha)) + 8.0
+		_text(_data, Vector2(cursor, y + 21.0), line.text, 19, Color(INK, alpha))
+		y -= 34.0
 
 
 # ------------------------------------------------------------------ helpers --

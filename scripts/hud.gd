@@ -275,9 +275,15 @@ func set_board(teams: Array) -> void:
 	_canvas.board = teams
 
 
-## The orders you can give: [[key, text, current]...]. Empty: hidden.
-func set_orders(lines: Array) -> void:
+## The orders you can give, or the messages you can send: [[key, text, current]...]. Empty: hidden.
+func set_orders(lines: Array, title := "") -> void:
 	_canvas.orders = lines
+	_canvas.orders_title = title
+
+
+## Someone of your team speaks over the radio.
+func add_radio(who: String, text: String, team: int) -> void:
+	_canvas.add_radio(who, text, team)
 
 
 ## Adds a flag or bomb event to the feed, in the colour of the team that did it.

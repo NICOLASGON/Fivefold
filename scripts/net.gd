@@ -22,7 +22,7 @@ signal player_left(peer: int)
 
 const Skills := preload("res://scripts/skills.gd")
 ## Raise it whenever the messages or the maps change: different versions can't play together.
-const VERSION := 9
+const VERSION := 10
 const GAME_PORT := 24570
 const SEARCH_PORT := 24571
 const TEAM_SIZE := 5
@@ -537,6 +537,22 @@ func give_order(what: String, spot: Vector3) -> void:
 			_game.net_client_order(my_id(), what, spot)
 	else:
 		_ask_order.rpc_id(1, what, spot)
+
+
+## You say something to your team over the radio.
+func say(what: String, spot: Vector3) -> void:
+	if is_authority():
+		if is_instance_valid(_game):
+			_game.net_client_radio(my_id(), what, spot)
+	else:
+		_ask_say.rpc_id(1, what, spot)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ask_say(what: String, spot: Vector3) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if _from_player(peer) and spot.is_finite():
+		_game.net_client_radio(peer, what, spot)
 
 
 @rpc("any_peer", "call_remote", "reliable")

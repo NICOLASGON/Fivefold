@@ -36,6 +36,7 @@ Ces avertissements viennent de ce que le jeu n'est pas signé par un éditeur re
 | Prendre une arme au sol (à la place de la tienne si tu en as une) | E | B / Rond |
 | Jeter l'arme principale ou la bombe, si tu l'as en main | X | Croix bas |
 | Ordres aux soldats de ton équipe, puis 1 à 4 | V | Croix gauche, puis la croix |
+| Messages radio à ton équipe, puis 1 à 4 | T | Croix droite, puis la croix |
 | Tableau des scores (maintenir) | Tab | Select |
 | Grenades (en main ; le tir la lance ; la même touche passe à la suivante) | 5 ou G (touche ( en AZERTY) | LB |
 | Bombe en main, quand tu la portes | 6 (touche § ou - en AZERTY) | |
@@ -230,6 +231,13 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   Un ordre vaut jusqu'à la fin de la manche ou jusqu'à la pose de la bombe, même pour ceux qui réapparaissent. Sous les deux premiers,
   ils ne poursuivent personne à plus de 12 m. Rapporter un drapeau et ramasser une bombe proche passent avant.
   En réseau, le dernier ordre donné dans l'équipe l'emporte.
+- Radio (T, puis 1 à 4), entendue par ton équipe seulement, en bas à gauche de l'écran :
+  - « Ennemi repéré » signale le lieu que tu regardes : les soldats IA à moins de 20 m vont voir ;
+  - « Besoin de renfort » : ceux à moins de 35 m te rejoignent, sauf s'ils se battent ou ont un objectif en main ;
+  - « Zone dégagée » et « Bien joué » s'adressent surtout aux autres joueurs.
+
+  Les soldats IA parlent aussi : ennemi repéré, demande de couverture (blessés avec la bombe ou le drapeau, pose,
+  désamorçage, drapeau pris), et « Reçu » à tes ordres. Le lieu s'affiche quelques secondes sur la minicarte.
 - Tableau des scores (Tab maintenu, et à la fin du match) : éliminations et morts de chacun depuis le début du match,
   qui est mort, et qui porte le drapeau ou la bombe.
 - Le premier à 5 manches gagne le match ; retour à l'écran de départ après 8 s.

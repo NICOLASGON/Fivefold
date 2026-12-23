@@ -51,6 +51,7 @@ const VOLUMES := {
 	"impact_metal": -12.0,
 	"impact_wood": -9.0,
 	"whistle": -6.0,
+	"radio": -13.0,
 }
 ## Announcer voice lines: assets/sfx/<name>_1.ogg (or .wav), played with announce().
 const VOICES := ["announce_first_blood", "announce_elimination", "announce_double",
@@ -107,6 +108,7 @@ func _ready() -> void:
 	_register("impact_stone", _make_impact(0.16, 0.5, [[210.0, 45.0, 0.5]], 38.0))
 	_register("impact_metal", _make_impact(0.4, 0.9, [[1720.0, 13.0, 0.3], [2930.0, 18.0, 0.22], [4410.0, 26.0, 0.14]], 90.0))
 	_register("impact_wood", _make_impact(0.14, 0.3, [[330.0, 40.0, 0.6], [760.0, 60.0, 0.3]], 60.0))
+	_register("radio", _make_squelch())
 	_register("whistle", _make_whistle())
 	# The menus are heard while the game is paused.
 	_register("ui_move", _make_click(0.03, 2600.0))
@@ -344,6 +346,24 @@ func _make_impact(duration: float, bright: float, rings: Array, decay: float) ->
 		for ring: Array in rings:
 			sample += sin(TAU * ring[0] * t) * exp(-t * ring[1]) * ring[2]
 		out[i] = sample * minf((duration - t) / 0.02, 1.0)
+	return _to_stream(out)
+
+
+## A radio opening: a short beep, then the crackle of the carrier.
+func _make_squelch() -> AudioStreamWAV:
+	var duration := 0.22
+	var n := int(MIX_RATE * duration)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var low := 0.0
+	var lower := 0.0
+	for i in n:
+		var t := float(i) / MIX_RATE
+		low = lerpf(low, _rng.randf_range(-1.0, 1.0), 0.5)
+		lower = lerpf(lower, low, 0.15)
+		var beep := sin(TAU * 1150.0 * t) * minf(t / 0.003, 1.0) * clampf((0.06 - t) / 0.01, 0.0, 1.0)
+		var crackle := (low - lower) * clampf((t - 0.05) / 0.01, 0.0, 1.0) * clampf((duration - t) / 0.05, 0.0, 1.0)
+		out[i] = beep * 0.45 + crackle * 0.7
 	return _to_stream(out)
 
 

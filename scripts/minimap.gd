@@ -31,6 +31,10 @@ var flags: Array[Node3D] = []
 ## has it, or once it is planted).
 var bomb: Node3D
 
+## Places told over the radio: {spot, age, enemy}, ringed for PING_TIME seconds.
+var _pings: Array[Dictionary] = []
+const PING_TIME := 3.5
+
 var _letters: Font
 
 
@@ -42,8 +46,16 @@ func _ready() -> void:
 	size = Vector2(MAP_SIZE, MAP_SIZE)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	for ping in _pings:
+		ping.age += delta
+	_pings = _pings.filter(func(p: Dictionary) -> bool: return p.age < PING_TIME)
 	queue_redraw()
+
+
+## Someone of the team talks about that place.
+func ping(spot: Vector3, enemy: bool) -> void:
+	_pings.append({"spot": spot, "age": 0.0, "enemy": enemy})
 
 
 func _draw() -> void:
@@ -151,6 +163,14 @@ func _draw() -> void:
 		draw_rect(body.grow(1.0), Color.BLACK)
 		draw_rect(body, ENEMY if blink else SITE)
 		draw_rect(Rect2(at - Vector2(3, 1.5), Vector2(5, 3)), Color(0.05, 0.06, 0.07))
+
+	for ping in _pings:
+		var alpha := clampf((PING_TIME - ping.age) / 0.6, 0.0, 1.0)
+		var wave := fmod(ping.age, 1.0)
+		var at := _to_map(ping.spot, world, scale_px)
+		var ink: Color = ENEMY if ping.enemy else SITE
+		draw_arc(at, 4.0 + 12.0 * wave, 0.0, TAU, 24, Color(ink, alpha * (1.0 - wave)), 2.0, true)
+		draw_arc(at, 4.0, 0.0, TAU, 16, Color(ink, alpha), 2.0, true)
 
 	draw_rect(Rect2(Vector2.ZERO, Vector2(MAP_SIZE, MAP_SIZE)), Color(0.92, 0.96, 0.95, 0.3), false, 1.0)
 

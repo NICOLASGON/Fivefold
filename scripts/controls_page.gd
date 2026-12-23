@@ -24,6 +24,7 @@ func _init() -> void:
 	_line("Prendre au sol", [Kit.key_name(KEY_E)], ["B"])
 	_line("Jeter son arme", [Kit.key_name(KEY_X)], ["Croix bas"])
 	_line("Ordres aux soldats", [Kit.key_name(KEY_V)], ["Croix gauche"])
+	_line("Messages radio", [Kit.key_name(KEY_T)], ["Croix droite"])
 	_line("Scores", ["Tab"], ["Select"])
 	_line("Changer d'arme", ["Molette"], ["Y"])
 	_line("Couteau, armes", ["1", "2", "3"], ["RB (couteau)"])

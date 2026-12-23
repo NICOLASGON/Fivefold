@@ -16,6 +16,8 @@ signal picked_up(bomb: Node3D, carrier: Node3D)
 ## carrier_slot: place in the match of the one who dropped it.
 signal dropped(bomb: Node3D, carrier_slot: int)
 signal planted(bomb: Node3D, by: Node3D, site: int)
+## Someone starts planting, or defusing.
+signal started(bomb: Node3D, by: Node3D, planting: bool)
 signal defused(bomb: Node3D, by: Node3D)
 signal exploded(bomb: Node3D)
 
@@ -137,6 +139,7 @@ func work(who: Node3D, delta: float) -> bool:
 	if worker != who:
 		worker = who
 		progress = 0.0
+		started.emit(self, who, planting)
 		_work_sound = 0.0
 	_work_frame = frame
 	_make_work_sound(planting, delta)

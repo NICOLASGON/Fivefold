@@ -89,6 +89,30 @@ const ORDER_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4]
 const ORDER_BUTTONS := [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT]
 const ORDER_BUTTON_NAMES := ["Haut", "Droite", "Bas", "Gauche"]
 const ORDERS_TIME := 6.0
+## What is said over the radio, heard by the team only. The first ones are
+## yours to say, in the order of the same keys; the soldiers say the others.
+const SAYINGS := ["enemy", "help", "clear", "nice"]
+const RADIO := {
+	"enemy": "Ennemi repéré",
+	"help": "Besoin de renfort",
+	"clear": "Zone dégagée",
+	"nice": "Bien joué",
+	"cover": "Je suis touché, couvrez-moi",
+	"planting": "Je pose la bombe, couvrez-moi",
+	"defusing": "Je désamorce, couvrez-moi",
+	"flag": "J'ai leur drapeau, couvrez-moi",
+	"roger": "Reçu",
+}
+## Those that tell of a place: named in the message and shown on the minimap.
+const RADIO_PLACES := ["enemy", "help", "cover", "planting", "defusing", "flag"]
+## Seconds between two messages of a soldier, of the soldiers of a team, and of a player.
+const RADIO_WAIT := 10.0
+const RADIO_TEAM_WAIT := 4.0
+const RADIO_PLAYER_WAIT := 0.8
+## The soldiers this close come and look where you point, or where you call from.
+const ENEMY_CALL_RANGE := 20.0
+const HELP_CALL_RANGE := 35.0
+const PLACE_RANGE := 14.0
 ## Network: positions are sent every SEND_EVERY physics frames, the crates
 ## that moved every CRATES_EVERY.
 const SEND_EVERY := 2
@@ -174,6 +198,9 @@ var _stats := {}
 var _orders: Array[Dictionary] = [{}, {}]
 ## Seconds left before the orders menu closes (0: closed).
 var _orders_left := 0.0
+var _radio_open := false  # that menu shows the radio messages instead
+## Host: when each slot, and the soldiers of each team, last spoke over the radio.
+var _radio_times := {}
 
 ## Mode for the next load of the scene ("Recommencer" keeps the mode, without the start screen).
 static var _next_mode := ""
@@ -434,20 +461,23 @@ func _physics_process(delta: float) -> void:
 				_bomb.work(body, delta)
 
 
-## The orders menu takes its keys before the weapons do.
+## The orders menu (or the radio messages) takes its keys before the weapons do.
 func _input(event: InputEvent) -> void:
 	if _orders_left <= 0.0 or not event.is_pressed() or event.is_echo():
 		return
 	var chosen := -1
 	if event is InputEventKey:
-		for i in ORDERS.size():
+		for i in ORDER_KEYS.size():
 			if event.physical_keycode in [ORDER_KEYS[i], KEY_KP_1 + i]:
 				chosen = i
 	elif event is InputEventJoypadButton:
 		chosen = ORDER_BUTTONS.find(event.button_index)
 	if chosen >= 0:
-		_give_order(ORDERS[chosen])
-	elif not (event.is_action("orders") or event.is_action("pause") or event.is_action("ui_cancel")):
+		if _radio_open:
+			_say(SAYINGS[chosen])
+		else:
+			_give_order(ORDERS[chosen])
+	elif not (event.is_action("radio" if _radio_open else "orders") or event.is_action("pause") or event.is_action("ui_cancel")):
 		return
 	_orders_left = 0.0
 	get_viewport().set_input_as_handled()
@@ -466,6 +496,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		_throw_away()
 	if event.is_action_pressed("orders") and _can_act():
 		_orders_left = ORDERS_TIME
+		_radio_open = false
+		Sfx.play("ui_press")
+	if event.is_action_pressed("radio") and _can_act():
+		_orders_left = ORDERS_TIME
+		_radio_open = true
 		Sfx.play("ui_press")
 	# Dead: a click switches to the next living ally.
 	if _spectator.current and event.is_action_pressed("fire"):
@@ -611,6 +646,7 @@ func _spawn_body(entry: Dictionary) -> void:
 		body.purse = _purse_of(0, entry.team, entry.job)
 		if _roster.values().any(func(e: Dictionary) -> bool: return e.peer != 0 and e.team != entry.team):
 			body.skill = Skills.LEVELS[_skill_id()]
+		body.radio.connect(_on_soldier_radio)
 		body.level = _level
 		if not _flags.is_empty():
 			body.own_flag = _flags[entry.team]
@@ -967,7 +1003,9 @@ func _spawn_flags() -> void:
 		flag.position = _level.flag_bases[team]
 		flag.mirror = not Net.is_authority()
 		flag.taken.connect(func(_flag: Node3D, carrier: Node3D) -> void:
-			Net.tell("flag_taken", [team, carrier.slot]))
+			Net.tell("flag_taken", [team, carrier.slot])
+			if not carrier.human:
+				_on_soldier_radio(carrier, "flag", carrier.global_position))
 		flag.dropped.connect(func(_flag: Node3D, carrier_slot: int) -> void:
 			Net.tell("flag_dropped", [team, carrier_slot, flag.spot]))
 		flag.returned.connect(func(_flag: Node3D, by: Node3D) -> void:
@@ -1069,6 +1107,9 @@ func _spawn_bomb() -> void:
 	_bomb.planted.connect(func(_node: Node3D, by: Node3D, site: int) -> void:
 		Net.tell("bomb_planted", [by.slot, site, _bomb.spot])
 		_pay(by.slot, Economy.OBJECTIVE))
+	_bomb.started.connect(func(_node: Node3D, by: Node3D, planting: bool) -> void:
+		if not by.human:
+			_on_soldier_radio(by, "planting" if planting else "defusing", by.global_position))
 	_bomb.defused.connect(_on_bomb_defused)
 	_bomb.exploded.connect(_on_bomb_exploded)
 	add_child(_bomb)
@@ -1560,23 +1601,25 @@ func _update_orders_menu(delta: float) -> void:
 	if _orders_left > 0.0:
 		var current: String = _orders[_player.team].get("what", "")
 		for i in ORDERS.size():
-			lines.append([ORDER_BUTTON_NAMES[i] if Shell._gamepad else str(i + 1), _order_text(ORDERS[i], _player.team),
-				current != "" and ORDERS[i] == current])
-	_hud.set_orders(lines)
+			var text: String = RADIO[SAYINGS[i]] if _radio_open else _order_text(ORDERS[i], _player.team)
+			lines.append([ORDER_BUTTON_NAMES[i] if Shell._gamepad else str(i + 1), text,
+				not _radio_open and current != "" and ORDERS[i] == current])
+	_hud.set_orders(lines, "Radio" if _radio_open else "Ordres à tes soldats")
 
 
 ## To the soldiers of your team; the place to hold is the one you look at.
 func _give_order(what: String) -> void:
-	var spot := _player.global_position
-	if what == "hold":
-		var eye: Vector3 = _player.camera.global_position
-		var ahead: Vector3 = -_player.camera.global_basis.z
-		var query := PhysicsRayQueryParameters3D.create(eye, eye + ahead * ORDER_RANGE)
-		query.exclude = _player.teammate_rids + [_player.get_rid()]
-		var hit := get_world_3d().direct_space_state.intersect_ray(query)
-		if hit:
-			spot = hit.position - ahead * 0.5  # this side of a wall
-	Net.give_order(what, spot)
+	Net.give_order(what, _looked_at() if what == "hold" else _player.global_position)
+
+
+## The place you look at, this side of a wall (or where you are, if it is too far).
+func _looked_at() -> Vector3:
+	var eye: Vector3 = _player.camera.global_position
+	var ahead: Vector3 = -_player.camera.global_basis.z
+	var query := PhysicsRayQueryParameters3D.create(eye, eye + ahead * ORDER_RANGE)
+	query.exclude = _player.teammate_rids + [_player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.position - ahead * 0.5 if hit else _player.global_position
 
 
 ## Host: a player gives an order to the AI soldiers of their team.
@@ -1587,6 +1630,7 @@ func net_client_order(peer: int, what: String, spot: Vector3) -> void:
 	spot = NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, spot)
 	Net.tell("order_given", [body.slot, what, spot])
 	_brief_team(body.team)
+	_acknowledge(body)
 
 
 func net_order_given(slot: int, what: String, spot: Vector3) -> void:
@@ -1637,6 +1681,101 @@ func _forget_orders() -> void:
 			_orders[team] = {}
 			if Net.is_authority():
 				_brief_team(team)
+
+
+# --- Radio --------------------------------------------------------------------
+
+func _say(what: String) -> void:
+	Net.say(what, _looked_at() if what == "enemy" else _player.global_position)
+
+
+## Host: a player speaks to their team. The soldiers listen: those close by
+## come and look.
+func net_client_radio(peer: int, what: String, spot: Vector3) -> void:
+	var body := _body_of(peer)
+	if body == null or not body.is_alive() or not SAYINGS.has(what) or not _radio_free(body.slot, RADIO_PLAYER_WAIT):
+		return
+	spot = NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, spot)
+	Net.tell("radio", [body.slot, what, spot])
+	if what != "enemy" and what != "help":
+		return
+	if what == "enemy":
+		SoldierScript.intel_spot[body.team] = spot
+		SoldierScript.intel_time[body.team] = Time.get_ticks_msec() / 1000.0
+	var reach := ENEMY_CALL_RANGE if what == "enemy" else HELP_CALL_RANGE
+	for soldier in _soldiers_of(body.team):
+		if soldier.global_position.distance_to(spot) < reach:
+			soldier.called(spot)
+	if what == "help":
+		_acknowledge(body, reach)
+
+
+## Host: an AI soldier has something to say, if the radio isn't busy.
+func _on_soldier_radio(who: Node3D, what: String, spot: Vector3) -> void:
+	if _phase == Phase.LIVE and _radio_free(who.slot, RADIO_WAIT, "team%d" % who.team):
+		Net.tell("radio", [who.slot, what, spot])
+
+
+## Whether `slot` can speak now; if so, it does.
+func _radio_free(slot: int, wait: float, team_key := "") -> bool:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _radio_times.get(slot, -100.0) < wait \
+			or (team_key != "" and now - _radio_times.get(team_key, -100.0) < RADIO_TEAM_WAIT):
+		return false
+	_radio_times[slot] = now
+	if team_key != "":
+		_radio_times[team_key] = now
+	return true
+
+
+func _soldiers_of(team: int) -> Array[Node3D]:
+	var found: Array[Node3D] = []
+	for slot: int in _roster:
+		var body: Variant = _bodies.get(slot)
+		if _roster[slot].team == team and _roster[slot].peer == 0 and is_instance_valid(body) and body.is_alive():
+			found.append(body)
+	return found
+
+
+## Host: the soldier closest to `by` answers, after a moment.
+func _acknowledge(by: Node3D, reach := INF) -> void:
+	var closest: Node3D = null
+	for soldier in _soldiers_of(by.team):
+		var distance := soldier.global_position.distance_to(by.global_position)
+		if distance < reach:
+			reach = distance
+			closest = soldier
+	if closest == null:
+		return
+	await get_tree().create_timer(0.7, false).timeout
+	if is_instance_valid(closest) and closest.is_alive() and (_phase == Phase.LIVE or _phase == Phase.FREEZE):
+		Net.tell("radio", [closest.slot, "roger", closest.global_position])
+
+
+func net_radio(slot: int, what: String, spot: Vector3) -> void:
+	if not _roster.has(slot) or _roster[slot].team != _player.team or not RADIO.has(what):
+		return
+	var text: String = RADIO[what]
+	if RADIO_PLACES.has(what):
+		var place := _place_name(spot)
+		if place != "":
+			text += " (%s)" % place
+		_minimap.ping(spot, what == "enemy")
+	_hud.add_radio("Toi" if slot == _my_slot else _roster[slot].name, text, _player.team)
+	Sfx.play("radio", randf_range(0.95, 1.05))
+
+
+## The objective close to that place, or "".
+func _place_name(spot: Vector3) -> String:
+	if _bomb != null:
+		for i in _level.bomb_sites.size():
+			if spot.distance_to(_level.bomb_sites[i]) < PLACE_RANGE:
+				return "site %s" % BombScript.SITE_NAMES[i]
+		return ""
+	for team in 2:
+		if spot.distance_to(_level.flag_bases[team]) < PLACE_RANGE:
+			return "notre base" if team == _player.team else "leur base"
+	return ""
 
 
 # --- Scoreboard ---------------------------------------------------------------
@@ -2011,6 +2150,7 @@ func _setup_input() -> void:
 	_add_action("buy", [_key(KEY_B), _joy_button(JOY_BUTTON_DPAD_UP)])
 	_add_action("drop", [_key(KEY_X), _joy_button(JOY_BUTTON_DPAD_DOWN)])
 	_add_action("orders", [_key(KEY_V), _joy_button(JOY_BUTTON_DPAD_LEFT)])
+	_add_action("radio", [_key(KEY_T), _joy_button(JOY_BUTTON_DPAD_RIGHT)])
 	_add_action("scoreboard", [_key(KEY_TAB), _joy_button(JOY_BUTTON_BACK)])
 	_add_action("weapon_next", [_mouse_button(MOUSE_BUTTON_WHEEL_DOWN), _joy_button(JOY_BUTTON_Y)])
 	_add_action("weapon_prev", [_mouse_button(MOUSE_BUTTON_WHEEL_UP)])
