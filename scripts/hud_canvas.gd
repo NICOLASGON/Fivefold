@@ -16,6 +16,7 @@ const GLASS := Color(0.035, 0.06, 0.075, 0.62)
 const EDGE := Color(0.92, 0.96, 0.95, 0.22)
 const CYAN := Color(0.49, 0.91, 0.89)
 const AMBER := Color(1.0, 0.69, 0.13)
+const ALIVE := Color(0.36, 0.9, 0.45)
 const DANGER := Color(1.0, 0.3, 0.24)
 const TEAM: Array[Color] = [Color(0.27, 0.54, 0.98), Color(0.94, 0.26, 0.22)]
 
@@ -551,7 +552,9 @@ func _draw_board() -> void:
 		var left := size.x / 2.0 - WIDTH - 8.0 if team == 0 else size.x / 2.0 + 8.0
 		var head := Rect2(left, top, WIDTH, 52)
 		_plate(head, 0 if team == 0 else 1, 14.0, Color(tint.darkened(0.5), 0.95), Color(tint, 0.9))
-		_text(_stencil, Vector2(left + 22.0, head.end.y - 14.0), TEAM_NAMES[team], 32, INK)
+		var name_end := left + 22.0 + _text(_stencil, Vector2(left + 22.0, head.end.y - 14.0), TEAM_NAMES[team], 32, INK)
+		var living := lines.filter(func(line: Dictionary) -> bool: return line.alive).size()
+		_text(_small, Vector2(name_end + 16.0, head.end.y - 16.0), "%d / %d en vie" % [living, lines.size()], 18, INK)
 		var kills_at := left + WIDTH - 104.0
 		var deaths_at := left + WIDTH - 42.0
 		_text(_small, Vector2(kills_at, head.end.y - 16.0), "Élim.", 18, INK, 1)
@@ -561,13 +564,27 @@ func _draw_board() -> void:
 			var line: Dictionary = lines[i]
 			var row := Rect2(left, head.end.y + 6.0 + ROW * i, WIDTH, ROW)
 			var baseline := row.end.y - 11.0
-			var ink := INK if line.alive else Color(INK, 0.45)
+			# The dead: a dark row, a skull, the name struck out and a red label.
+			var ink := INK if line.alive else Color(INK, 0.6)
+			if not line.alive:
+				draw_rect(row, Color(0.0, 0.0, 0.0, 0.5))
 			if line.mine:
 				draw_rect(row, Color(INK, 0.1))
 				draw_rect(Rect2(row.position, Vector2(4, ROW)), INK)
-			var end := left + 22.0 + _text(_data, Vector2(left + 22.0, baseline), line.name, 22, ink)
-			if line.note != "":
-				_text(_small, Vector2(end + 12.0, baseline), line.note, 18, AMBER if line.alive else Color(INK, 0.45))
+			var mark := Vector2(left + 27.0, row.get_center().y)
+			if line.alive:
+				draw_circle(mark, 5.0, ALIVE, true, -1.0, true)
+			else:
+				_skull_icon(mark, 18.0, DANGER)
+			var start := left + 48.0
+			var end := start + _text(_data, Vector2(start, baseline), line.name, 22, ink)
+			if not line.alive:
+				draw_line(Vector2(start - 3.0, row.get_center().y + 1.0), Vector2(end + 3.0, row.get_center().y + 1.0), Color(DANGER, 0.75), 1.5)
+				var label := Rect2(end + 14.0, row.position.y + 7.0, _width(_data, "MORT", 17) + 16.0, ROW - 14.0)
+				draw_rect(label, DANGER.darkened(0.25))
+				_text(_data, Vector2(label.position.x + 8.0, label.end.y - 5.0), "MORT", 17, INK)
+			elif line.note != "":
+				_text(_small, Vector2(end + 12.0, baseline), line.note, 18, AMBER)
 			_text(_data, Vector2(kills_at, baseline), str(line.kills), 22, ink, 1)
 			_text(_data, Vector2(deaths_at, baseline), str(line.deaths), 22, ink, 1)
 
@@ -698,6 +715,16 @@ func _flag_icon(foot: Vector2, height: float, color: Color) -> void:
 func _order_icon(center: Vector2, color: Color) -> void:
 	draw_rect(Rect2(center + Vector2(-9, -7), Vector2(18, 11)), color)
 	draw_colored_polygon(PackedVector2Array([center + Vector2(-5, 3), center + Vector2(1, 3), center + Vector2(-5, 9)]), color)
+
+
+## A skull centred on `center`: dead.
+func _skull_icon(center: Vector2, height: float, color: Color) -> void:
+	var unit := height / 18.0
+	draw_circle(center + Vector2(0, -2.0) * unit, 7.5 * unit, color, true, -1.0, true)
+	draw_rect(Rect2(center + Vector2(-4.5, 3.0) * unit, Vector2(9.0, 6.0) * unit), color)
+	for side: float in [-1.0, 1.0]:
+		draw_circle(center + Vector2(3.0 * side, -1.5) * unit, 2.1 * unit, Color.BLACK, true, -1.0, true)
+		draw_rect(Rect2(center + Vector2(1.7 * side - 0.5, 5.5) * unit, Vector2(1.0, 3.5) * unit), Color.BLACK)
 
 
 ## A block of charges with a dark display and a short antenna, centred on `center`.

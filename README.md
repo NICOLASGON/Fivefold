@@ -261,7 +261,7 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
   plus ou moins graves : chaque place de l'équipe garde la sienne. Un seul message à la fois, les autres attendent leur tour.
   Un soldat IA ne répète pas ce qu'un coéquipier (ou toi) a dit il y a moins de 15 s.
 - Tableau des scores (Tab maintenu, et à la fin du match) : éliminations et morts de chacun depuis le début du match,
-  qui est mort, et qui porte le drapeau ou la bombe.
+  nombre de joueurs en vie, qui est mort (ligne sombre, crâne, nom barré, étiquette « MORT » ; point vert pour les vivants), et qui porte le drapeau ou la bombe.
 - Le premier à 5 manches gagne le match ; retour à l'écran de départ après 8 s.
   Matchs joués / gagnés sauvegardés dans `user://scores.cfg` (section `matches`).
 - Tir ami activé : on peut blesser et tuer ses coéquipiers (signalé « tir allié » dans le fil des éliminations,

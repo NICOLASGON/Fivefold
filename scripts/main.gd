@@ -1873,7 +1873,7 @@ func _update_board() -> void:
 		var entry: Dictionary = _roster[slot]
 		var body: Variant = _bodies.get(slot)
 		var alive: bool = is_instance_valid(body) and body.is_alive()
-		var note := "" if alive else "Mort"
+		var note := ""
 		if alive and _bomb and _bomb.attackers == _player.team and _bomb.state == BombScript.State.CARRIED and _bomb.carrier == body:
 			note = "Bombe"
 		for flag in _flags:
