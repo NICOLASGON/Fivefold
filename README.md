@@ -1,8 +1,8 @@
 # Fivefold — prototype FPS Godot 4
 
 Tout est généré en code (GDScript) : entrées, arène, caisses physiques, joueur, armes, grenades, réticule, drapeaux, bombe.
-Seuls le corps des soldats (`assets/characters`), les armes et la bombe (`assets/weapons`), modélisés dans Blender, les voix de l'annonceur et quelques bruitages (`assets/sfx`) et les polices du HUD (`assets/fonts`) sont des fichiers ;
-les crédits et licences des voix et des polices sont dans le `CREDITS.md` de leur dossier.
+Seuls le corps des soldats (`assets/characters`), les armes et la bombe (`assets/weapons`), modélisés dans Blender, les voix de l'annonceur et quelques bruitages (`assets/sfx`), les polices du HUD (`assets/fonts`) et les certificats racines de la mise à jour (`assets/certs`) sont des fichiers ;
+les crédits et licences des voix, des polices et des certificats sont dans le `CREDITS.md` de leur dossier.
 
 ## Lancer
 1. Télécharger Godot 4 (version standard) sur https://godotengine.org/download — aucune installation.
@@ -21,6 +21,25 @@ les crédits et licences des voix et des polices sont dans le `CREDITS.md` de le
 | Linux (x86_64) | `Fivefold-…-linux.tar.gz` | Extraire, puis `./Fivefold.x86_64` |
 
 Ces avertissements viennent de ce que le jeu n'est pas signé par un éditeur reconnu (macOS : signature locale, sans notarisation).
+
+### Publier une version
+La mise à jour automatique (`scripts/updater.gd`, bandeau `scripts/update_banner.gd`) lit la dernière release GitHub du dépôt. Pour qu'une version atteigne les joueurs :
+
+1. Monter le numéro de version dans `project.godot` (`config/version`).
+2. Lancer `tools/export.sh`.
+3. Publier une release étiquetée `v<version>` (par exemple `v0.2.0`) qui porte les trois archives de `export/`, sans changer leurs noms :
+
+```sh
+gh release create v0.2.0 export/Fivefold-0.2.0-* --title "Fivefold 0.2.0" --notes "…"
+```
+
+Au lancement, le jeu compare l'étiquette de la release à sa propre version, nombre par nombre (`v0.10.0` est plus récente que `0.9.3`). Il ignore les brouillons et les préversions : cocher « pre-release » permet de publier une version sans la proposer aux joueurs. Si elle est plus récente, un bandeau l'annonce sous la barre de l'écran de départ. « Mettre à jour » télécharge l'archive de la plateforme, reconnue à la fin de son nom (`-macos.zip`, `-windows.zip`, `-linux.tar.gz`), contrôle sa taille et l'empreinte SHA-256 que GitHub annonce, prépare la nouvelle version à côté de l'ancienne, les échange, puis relance le jeu. L'ancienne version est effacée au lancement suivant.
+
+- L'échange n'a lieu que sur l'écran de départ. Si tu es parti en match ou dans un salon pendant le téléchargement, la version reste prête : elle s'installe au « Redémarrer » du bandeau, de retour sur l'écran de départ, ou à la fermeture du jeu.
+- Quand le jeu ne peut pas se remplacer lui-même (dossier protégé, application macOS encore à l'endroit où elle a été téléchargée, archive absente de la release), le bouton devient « Télécharger » et ouvre la page de la release dans le navigateur.
+- Si les racines de certificats du système ne permettent pas de joindre GitHub (Windows n'en installe beaucoup qu'à la demande), le jeu recommence avec les siennes, `assets/certs/ca-bundle.crt` : liste de Mozilla, à renouveler de temps en temps depuis https://curl.se/docs/caextract.html.
+- Depuis l'éditeur, sans affichage (`--headless`) ou avec `--no-update` (après `--`), le jeu ne vérifie rien. Pour les essais : `--update-version=0.0.1` (version installée supposée, force la vérification) et `--update-now` (lance l'installation sans attendre le clic).
+- La version 0.1.0 est sortie sans ce système : ceux qui l'ont doivent télécharger la suivante à la main.
 
 ## Commandes
 | Action | Clavier / souris | Manette |
@@ -389,6 +408,9 @@ Comme dans Counter-Strike 1.6 : tout le monde commence avec le couteau, le pisto
 - `scripts/map_pictures.gd` — photos des cartes vues de haut, prises à l'ouverture du menu pour les boutons de choix.
 - `shaders/frosted.gdshader` — le jeu, flou et assombri, derrière le menu pause, la boutique et le bandeau des menus.
 - `scripts/settings.gd` — préférences du joueur (autoload `Settings`).
+- `scripts/updater.gd` — mise à jour depuis les releases GitHub (autoload `Updater`) : vérification, téléchargement, contrôle,
+  échange des versions et relance.
+- `scripts/update_banner.gd` — bandeau de l'écran de départ qui annonce une nouvelle version et suit son installation.
 - `scripts/net.gd` — réseau local (autoload `Net`) : connexion, recherche des parties, salon, messages entre machines.
   Augmenter `VERSION` quand les messages ou les cartes changent.
 - `scripts/net_page.gd` — page du réseau local : parties trouvées, création, adresse.

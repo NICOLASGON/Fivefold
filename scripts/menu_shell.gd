@@ -130,6 +130,12 @@ func add_action(text: String, action: Callable) -> Button:
 	return entry
 
 
+## A band between the bar and the page, for news that belongs to no page.
+func add_band(band: Control) -> void:
+	_slot.add_sibling(band)
+	band.get_parent().move_child(band, _slot.get_index())
+
+
 # -------------------------------------------------------------------- pages --
 
 func open_page(id: String) -> void:

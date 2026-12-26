@@ -27,6 +27,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 Settings="*res://scripts/settings.gd"
 Sfx="*res://scripts/sfx.gd"
 Net="*res://scripts/net.gd"
+Updater="*res://scripts/updater.gd"
 
 [display]
 

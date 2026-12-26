@@ -1,7 +1,8 @@
 extends "res://scripts/menu_shell.gd"
 ## Start screen: the match to play (mode, map and opponents, the last ones
 ## offered first) under a scale model of the map picked, the local network, the
-## preferences and the controls. In a network game it becomes the lobby.
+## preferences and the controls, and under the bar the news of a new version
+## of the game (see update_banner.gd). In a network game it becomes the lobby.
 ## Shortcuts: 1 and 2 for the mode, C for the map.
 
 signal chosen(mode: String)
@@ -13,6 +14,7 @@ const LobbyPage := preload("res://scripts/lobby_page.gd")
 const Stage := preload("res://scripts/menu_stage.gd")
 const MapPictures := preload("res://scripts/map_pictures.gd")
 const Level := preload("res://scripts/level.gd")
+const UpdateBanner := preload("res://scripts/update_banner.gd")
 ## Pages with the scale model behind them.
 const ON_STAGE := ["play", "lobby"]
 ## Before the real arena, hidden behind the menu, stops being drawn: long
@@ -23,6 +25,7 @@ var map := Level.DEFAULT_MAP
 var mode := "ctf"
 
 var _stage: Stage
+var _update: UpdateBanner
 var _done := false
 var _options := {}  # see Kit.match_deck
 var _mode_title: Label
@@ -36,6 +39,10 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	add_child(MapPictures.new())
 	get_tree().create_timer(WARM_UP).timeout.connect(_hide_arena)
+	_update = UpdateBanner.new()
+	_update.allowed = false
+	_update.focus_dropped.connect(_focus_first)
+	add_band(_update)
 	Net.lobby_changed.connect(_on_lobby_changed)
 	if Net.online and not Net.players.is_empty():
 		_on_lobby_changed()
@@ -46,6 +53,8 @@ func _ready() -> void:
 	add_common_pages()
 	add_action("Quitter le jeu", func() -> void: quit_requested.emit())
 	open_page("play" if Net.farewell == "" else "network")
+	_update.allowed = true
+	Updater.menu_open = true
 
 
 func _hide_arena() -> void:
@@ -54,6 +63,7 @@ func _hide_arena() -> void:
 
 
 func _exit_tree() -> void:
+	Updater.menu_open = false
 	get_viewport().disable_3d = false
 
 
@@ -137,6 +147,9 @@ func _network_page() -> Control:
 func _on_lobby_changed() -> void:
 	if not Net.online or Net.players.is_empty() or _builders.has("lobby"):
 		return
+	# No restart here: it would throw the players out of the lobby.
+	Updater.menu_open = false
+	_update.allowed = false
 	clear_entries()
 	set_title("Salon")
 	add_page("lobby", "Équipes", func() -> Control: return LobbyPage.new())
